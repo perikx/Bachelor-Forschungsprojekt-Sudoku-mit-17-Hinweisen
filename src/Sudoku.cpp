@@ -91,6 +91,4 @@ bool Sudoku::solve(int index) {
     }
 
     return false; // Keine Lösung gefunden
-}//
-// Created by bob83 on 12/7/2025.
-//
+}

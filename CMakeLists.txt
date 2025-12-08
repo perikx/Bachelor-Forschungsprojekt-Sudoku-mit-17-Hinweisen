@@ -12,6 +12,9 @@ set(EXTERNAL_LIB_DIR ${CMAKE_SOURCE_DIR}/external/Virtual-catalog-DLL-main)
 # Fügt den src-Ordner (für dll_interface.h) und den externen Ordner hinzu
 include_directories(${CMAKE_SOURCE_DIR}/src ${EXTERNAL_LIB_DIR})
 
+
+link_directories("${PROJECT_SOURCE_DIR}/external/Virtual-catalog-DLL-main/")
+
 # -------------------------------------------------------------------
 # Funktion zur Definition der Imported Library (KORRIGIERT)
 # -------------------------------------------------------------------
@@ -48,12 +51,13 @@ file(GLOB SOURCES "src/*.cpp")
 add_executable(sudoku_solver ${SOURCES})
 
 # Linkt ALLE IMPORTED Targets
-target_link_libraries(sudoku_solver PUBLIC
-        skvcat
-        skbvcminlex
-        skbminlex
-        skgminlex
-        skbgridmin
+target_link_libraries(
+        Sudoku17Clues
+        PRIVATE
+        skbminlex.lib       # Für SkbGetBandChar
+        skbgridmin.lib      # Für SkbGridMin
+        skvcat.lib          # Für SkvGetIDGrid und SkvGetN17
+        # ... weitere Bibliotheken, falls nötig ...
 )
 
 message(STATUS "Build-Konfiguration fuer Sudoku 17 Hinweise Projekt erfolgreich.")
