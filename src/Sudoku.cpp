@@ -1,5 +1,6 @@
 #include "Sudoku.hpp"
 #include <iomanip> // Für schönere Ausgabe
+#include "dll_interface.h"
 
 Sudoku::Sudoku() {
     grid.fill(0); // Alles auf 0 setzen
@@ -14,6 +15,7 @@ void Sudoku::setCell(int index, int value) {
 int Sudoku::getCell(int index) const {
     return grid[index];
 }
+
 
 void Sudoku::printGrid() const {
     std::cout << "-------------------------" << std::endl;
@@ -55,6 +57,13 @@ bool Sudoku::isValid(int index, int num) const {
     }
 
     return true;
+}
+
+void Sudoku::getGridSequence(char* buffer) const {
+    for (int i = 0; i < 81; ++i) {
+        // Casting von int (0-9) zu char (binärer Wert 0-9, nicht ASCII '0'-'9')
+        buffer[i] = static_cast<char>(grid[i]);
+    }
 }
 
 bool Sudoku::solve(int index) {

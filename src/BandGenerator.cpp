@@ -1,7 +1,7 @@
 #include "BandGenerator.hpp"
 #include <algorithm>
 #include <iostream>
-#include "sktvcat.h"
+#include "dll_interface.h"
 using std::vector;
 
 // Setzt die Zahl an Index 0-80 des gesamten Sudokus. 

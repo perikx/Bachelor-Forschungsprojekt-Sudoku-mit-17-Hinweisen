@@ -2,6 +2,7 @@
 #include <vector>
 #include <iostream>
 #include <array>
+#include "dll_interface.h"
 
 class Sudoku {
 private:
@@ -16,7 +17,7 @@ public:
     // Hilfsfunktionen
     void printGrid() const;
     bool isValid(int index, int num) const;
-    
+
     // Der Solver (Backtracking)
     // Gibt true zurück, wenn eine Lösung gefunden wurde
     bool solve(int index = 0);
@@ -24,4 +25,6 @@ public:
     // Setter für Tests (z.B. um Bänder zu setzen)
     void setCell(int index, int value);
     int getCell(int index) const;
+    // Schreibt das Grid in einen Char-Buffer (für die DLL)
+    void getGridSequence(char* buffer) const;
 };

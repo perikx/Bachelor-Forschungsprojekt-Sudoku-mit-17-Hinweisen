@@ -1,41 +1,59 @@
 cmake_minimum_required(VERSION 3.10)
 project(Sudoku17Clues)
 
+# Set the policy to handle imported targets properly
+cmake_policy(SET CMP0111 NEW)
+
 set(CMAKE_CXX_STANDARD 17)
 
-# Stellt sicher, dass C++ die Header-Dateien findet (.h)
-include_directories(src external/Virtual-catalog-DLL)
+# Definiere den Basis-Pfad
+set(EXTERNAL_LIB_DIR ${CMAKE_SOURCE_DIR}/external/Virtual-catalog-DLL-main)
 
-# --- Externe Bibliotheken (DLLs/LIBs) ---
-set(EXTERNAL_LIB_PATH ${CMAKE_SOURCE_DIR}/external/Virtual-catalog-DLL)
+# Fügt den src-Ordner (für dll_interface.h) und den externen Ordner hinzu
+include_directories(${CMAKE_SOURCE_DIR}/src ${EXTERNAL_LIB_DIR})
 
-# Korrektur: Wir verwenden die genauen Namen Ihrer .lib-Dateien (OHNE Unterstrich)
-find_library(SKTVCAT_LIB NAMES skvcat PATHS ${EXTERNAL_LIB_PATH} NO_DEFAULT_PATH)
-find_library(SKBVC_LIB NAMES skbvcminlex PATHS ${EXTERNAL_LIB_PATH} NO_DEFAULT_PATH)
-find_library(SKBMINLEX_LIB NAMES skbminlex PATHS ${EXTERNAL_LIB_PATH} NO_DEFAULT_PATH)
-find_library(SKGMINLEX_LIB NAMES skgminlex PATHS ${EXTERNAL_LIB_PATH} NO_DEFAULT_PATH)
-find_library(SKBGRIDMIN_LIB NAMES skbgridmin PATHS ${EXTERNAL_LIB_PATH} NO_DEFAULT_PATH)
+# -------------------------------------------------------------------
+# Funktion zur Definition der Imported Library (KORRIGIERT)
+# -------------------------------------------------------------------
+function(add_imported_library lib_name)
+    add_library(${lib_name} SHARED IMPORTED)
 
+    # WICHTIG: IMPORTED_LOCATION = .dll, IMPORTED_IMPLIB = .lib
+    set_target_properties(${lib_name} PROPERTIES
+            IMPORTED_LOCATION "${EXTERNAL_LIB_DIR}/${lib_name}.dll"
+            IMPORTED_IMPLIB "${EXTERNAL_LIB_DIR}/${lib_name}.lib"
+    )
 
-# Fehlerprüfung: Bricht den Build ab, wenn die Haupt-LIBs NICHT gefunden wurden
-if (NOT SKTVCAT_LIB OR NOT SKBVC_LIB)
-    message(FATAL_ERROR "FEHLER: Die Haupt-LIB-Dateien wurden nicht gefunden! Bitte pruefen, ob 'skvcat.lib' und 'skbvcminlex.lib' im Ordner existieren.")
-endif()
+    # Fehlerprüfung: Prüft, ob beide Dateien physisch existieren
+    if(NOT EXISTS "${EXTERNAL_LIB_DIR}/${lib_name}.lib")
+        message(FATAL_ERROR "FEHLER: Die zwingend erforderliche Datei ${lib_name}.lib existiert nicht im Ordner: ${EXTERNAL_LIB_DIR}")
+    endif()
+
+    if(NOT EXISTS "${EXTERNAL_LIB_DIR}/${lib_name}.dll")
+        message(FATAL_ERROR "FEHLER: Die zwingend erforderliche Datei ${lib_name}.dll existiert nicht im Ordner: ${EXTERNAL_LIB_DIR}")
+    endif()
+endfunction()
+
+# Definiere alle Bibliotheken, die zum Linken benötigt werden
+add_imported_library(skvcat)
+add_imported_library(skbvcminlex)
+add_imported_library(skbminlex)
+add_imported_library(skgminlex)
+add_imported_library(skbgridmin)
+
 
 # --- Eigenes Executable ---
-# GLOB sammelt alle .cpp Dateien in src/
 file(GLOB SOURCES "src/*.cpp")
 
-# Füge nur die .cpp Dateien zur Kompilierung hinzu
 add_executable(sudoku_solver ${SOURCES})
 
-# Linkt ALLE gefundenen Bibliotheken
+# Linkt ALLE IMPORTED Targets
 target_link_libraries(sudoku_solver PUBLIC
-        ${SKTVCAT_LIB}
-        ${SKBVC_LIB}
-        ${SKBMINLEX_LIB}
-        ${SKGMINLEX_LIB}
-        ${SKBGRIDMIN_LIB}
+        skvcat
+        skbvcminlex
+        skbminlex
+        skgminlex
+        skbgridmin
 )
 
 message(STATUS "Build-Konfiguration fuer Sudoku 17 Hinweise Projekt erfolgreich.")

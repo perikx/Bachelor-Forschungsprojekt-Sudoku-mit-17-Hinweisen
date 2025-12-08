@@ -3,7 +3,7 @@
 #include <vector>
 #include <array>
 #include <string>
-#include "skbminlex_user.h"
+#include "dll_interface.h"
 #include <vector>
 
 class BandGenerator {
