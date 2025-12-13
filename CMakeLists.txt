@@ -1,63 +1,64 @@
 cmake_minimum_required(VERSION 3.10)
 project(Sudoku17Clues)
 
-# Set the policy to handle imported targets properly
-cmake_policy(SET CMP0111 NEW)
-
 set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Definiere den Basis-Pfad
-set(EXTERNAL_LIB_DIR ${CMAKE_SOURCE_DIR}/external/Virtual-catalog-DLL-main)
+find_package(OpenMP REQUIRED)
 
-# Fügt den src-Ordner (für dll_interface.h) und den externen Ordner hinzu
-include_directories(${CMAKE_SOURCE_DIR}/src ${EXTERNAL_LIB_DIR})
-
-
-link_directories("${PROJECT_SOURCE_DIR}/external/Virtual-catalog-DLL-main/")
-
-# -------------------------------------------------------------------
-# Funktion zur Definition der Imported Library (KORRIGIERT)
-# -------------------------------------------------------------------
-function(add_imported_library lib_name)
-    add_library(${lib_name} SHARED IMPORTED)
-
-    # WICHTIG: IMPORTED_LOCATION = .dll, IMPORTED_IMPLIB = .lib
-    set_target_properties(${lib_name} PROPERTIES
-            IMPORTED_LOCATION "${EXTERNAL_LIB_DIR}/${lib_name}.dll"
-            IMPORTED_IMPLIB "${EXTERNAL_LIB_DIR}/${lib_name}.lib"
-    )
-
-    # Fehlerprüfung: Prüft, ob beide Dateien physisch existieren
-    if(NOT EXISTS "${EXTERNAL_LIB_DIR}/${lib_name}.lib")
-        message(FATAL_ERROR "FEHLER: Die zwingend erforderliche Datei ${lib_name}.lib existiert nicht im Ordner: ${EXTERNAL_LIB_DIR}")
-    endif()
-
-    if(NOT EXISTS "${EXTERNAL_LIB_DIR}/${lib_name}.dll")
-        message(FATAL_ERROR "FEHLER: Die zwingend erforderliche Datei ${lib_name}.dll existiert nicht im Ordner: ${EXTERNAL_LIB_DIR}")
-    endif()
-endfunction()
-
-# Definiere alle Bibliotheken, die zum Linken benötigt werden
-add_imported_library(skvcat)
-add_imported_library(skbvcminlex)
-add_imported_library(skbminlex)
-add_imported_library(skgminlex)
-add_imported_library(skbgridmin)
+if(NOT MSVC)
+    # Optimierungsflags
+    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -flto -funroll-loops")
+endif()
 
 
-# --- Eigenes Executable ---
-file(GLOB SOURCES "src/*.cpp")
+# Root-Ordner: Bachelor-Forschungsprojekt-Sudoku-mit-17-Hinweisen
 
-add_executable(sudoku_solver ${SOURCES})
+# Der Source-Code liegt in ED_Generator/src
+set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ED_Generator/src")
 
-# Linkt ALLE IMPORTED Targets
-target_link_libraries(
-        Sudoku17Clues
-        PRIVATE
-        skbminlex.lib       # Für SkbGetBandChar
-        skbgridmin.lib      # Für SkbGridMin
-        skvcat.lib          # Für SkvGetIDGrid und SkvGetN17
-        # ... weitere Bibliotheken, falls nötig ...
+# Der Output soll in ED_Generator/generated_ED_Sudokus landen
+set(DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ED_Generator/generated_ED_Sudokus")
+
+# Debug-Ausgabe zur Kontrolle
+message(STATUS "-------------------------------------------------")
+message(STATUS "Root Pfad:      ${CMAKE_CURRENT_SOURCE_DIR}")
+message(STATUS "Source Pfad:    ${SRC_DIR}")
+message(STATUS "Daten Ziel:     ${DATA_DIR}")
+message(STATUS "-------------------------------------------------")
+
+# Include Directories
+include_directories("${SRC_DIR}")
+
+# Ordner erstellen, falls er nicht existiert
+file(MAKE_DIRECTORY "${DATA_DIR}")
+
+
+
+add_executable(config_generator 
+    "${SRC_DIR}/main.cpp" 
+    "${SRC_DIR}/First_Band_Generator.cpp"
 )
 
-message(STATUS "Build-Konfiguration fuer Sudoku 17 Hinweise Projekt erfolgreich.")
+if(OpenMP_CXX_FOUND)
+    target_link_libraries(config_generator PRIVATE OpenMP::OpenMP_CXX)
+endif()
+
+
+target_compile_definitions(config_generator PRIVATE 
+    CONFIG_OUTPUT_PATH=\"${DATA_DIR}/configs.bin\"
+)
+
+
+
+add_executable(config_reader 
+    "${SRC_DIR}/main_reader.cpp" 
+)
+
+
+target_compile_definitions(config_reader PRIVATE 
+    CONFIG_INPUT_PATH=\"${DATA_DIR}/configs.bin\"
+    CONFIG_OUTPUT_PATH=\"${DATA_DIR}/config_string.txt\"
+)
+
+message(STATUS "Build konfiguriert.")

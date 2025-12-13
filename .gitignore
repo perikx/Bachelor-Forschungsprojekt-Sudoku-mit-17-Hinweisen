@@ -1,6 +1,14 @@
 # Prerequisites
 *.d
 
+#IDEA folder
+.idea/
+
+#VS-code
+.vscode/
+
+build/
+
 # Compiled Object files
 *.slo
 *.lo
@@ -39,3 +47,4 @@
 
 # debug information files
 *.dwo
+
