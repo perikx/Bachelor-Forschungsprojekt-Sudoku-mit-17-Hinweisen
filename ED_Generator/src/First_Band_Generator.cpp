@@ -11,9 +11,9 @@ static const std::vector<std::vector<int>> PERMS_3 = {
     {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}
 };
 
-ConfigGenerator::ConfigGenerator() {}
+First_Band::First_Band() {}
 
-bool ConfigGenerator::isSafe(const std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, int num) const {
+bool First_Band::isSafe(const std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, int num) const {
     // Block Check 
     int block_start_col = (col / 3) * 3;
     for (int r = 0; r < row; ++r) {
@@ -35,7 +35,7 @@ bool ConfigGenerator::isSafe(const std::array<std::array<uint8_t, 9>, 3>& grid, 
     return true;
 }
 
-void ConfigGenerator::generateRows(std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, uint16_t row_mask, std::vector<Band>& results) {
+void First_Band::generateRows(std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, uint16_t row_mask, std::vector<Band>& results) {
     // Base case: Finished filling the band (Row 3, Col 0 effectively)
     if (row == 3) {
         Band b;
@@ -71,7 +71,7 @@ void ConfigGenerator::generateRows(std::array<std::array<uint8_t, 9>, 3>& grid, 
     }
 }
 
-Band ConfigGenerator::relabel(const Band& input) const {
+Band First_Band::relabel(const Band& input) const {
     Band output;
     uint8_t map[10] = {0}; 
     int next_symbol = 1;
@@ -88,7 +88,7 @@ Band ConfigGenerator::relabel(const Band& input) const {
     return output;
 }
 
-Band ConfigGenerator::getCanonical(const Band& b) const {
+Band First_Band::getCanonical(const Band& b) const {
     Band min_band = relabel(b); // Start with identity relabel
     Band transformed;
 
@@ -130,7 +130,6 @@ Band ConfigGenerator::getCanonical(const Band& b) const {
                         }
 
                         // Relabel to ensure standard form (First row starts 1,2,3...)
-                        // and compare
                         Band candidate = relabel(transformed);
                         if (candidate < min_band) {
                             min_band = candidate;
@@ -143,7 +142,7 @@ Band ConfigGenerator::getCanonical(const Band& b) const {
     return min_band;
 }
 
-uint64_t ConfigGenerator::generateAndSave(const std::string& filename) {
+uint64_t First_Band::generateAndSave(const std::string& filename) {
     std::cout << "Generating all First Bands..." << std::endl;
     
     std::vector<Band> raw_bands;
@@ -153,11 +152,11 @@ uint64_t ConfigGenerator::generateAndSave(const std::string& filename) {
     
     generateRows(grid, 0, 0, 0, raw_bands);
     
-    std::cout << "Generated " << raw_bands.size() << " valid bands." << std::endl;
+    
 
-    if(raw_bands.size() != 2612736) {
-        std::cout << "Warning:Generated " << raw_bands.size() << " instead of 2612736 Bands " << std::endl;
-    }
+    if (raw_bands.size() != 2612736)  std::cout << "Warning:Generated " << raw_bands.size() << " instead of 2612736 Bands " << std::endl;
+    
+    else std::cout << "Generated " << raw_bands.size() << " valid bands." << std::endl;
 
     std::cout << "Reducing to Canonical Forms..." << std::endl;
     

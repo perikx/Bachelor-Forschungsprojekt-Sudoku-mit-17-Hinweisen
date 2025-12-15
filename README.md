@@ -2,32 +2,43 @@
 
 Dieses Repository beinhaltet die Implementierung und Forschungsergebnisse zur Generierung und Analyse von Sudoku-Gittern mit der minimalen Anzahl von 17 Hinweisen.
 
-## 📁 Projektstruktur
+## 🚀 Funktionsweise
 
-Das Projekt ist in zwei Hauptbereiche unterteilt:
+Der Algorithmus arbeitet in zwei Phasen, um die enorme Anzahl an möglichen Sudoku-Gittern effizient zu bewältigen:
 
-1.  **C++ Implementierung (Main)**: Der Hauptteil der Arbeit zur Berechnung der 9x9 Sudokus (WIP).
-2.  **Prototyp (Python)**: Ein `4x4` Sudoku-Generator zum Testen der Logik für "Essentially Different" (ED) Grids.
-3.  **Virtual Catalog Wrapper**: Tools zur Interaktion mit externen Katalogen.
+1.  **Phase 1 (Bänder-Generierung):**
+    Erzeugung der 416 kanonischen "First Bands" (die ersten drei Zeilen), die als fundamentaler Baustein für alle Sudokus dienen. Diese reduzieren den Suchraum drastisch unter Ausnutzung von Symmetrien.
 
-## 🚀 Nutzung des Prototyps & Wrappers
+2.  **Phase 2 (Gitter-Vervollständigung):**
+    Parallelisierte Generierung der vollständigen Gitter basierend auf den 416 Start-Bändern. Hierbei werden Isomorphien (Rotationen, Spiegelungen, Permutationen) in Echtzeit herausgefiltert.
 
-Der Prototyp dient dazu, unsere Vorgehensweise bei der Erzeugung von ED-Grids zu validieren. Zusätzlich wird ein Wrapper für die `Virtual-catalog-DLL` bereitgestellt.
+## Optimierungen
 
-### Voraussetzungen
-Folgende DLLs müssen im Verzeichnis vorhanden sein (siehe `Virtual-catalog-DLL`):
-* `skbvcminlex.dll`
-* `skbminlex.dll`
-* `skgminlex.dll`
-* `skbgridmin.dll`
+* **Symmetrie-Reduktion:** Implementiert die vollständige Sudoku-Symmetriegruppe, um Duplikate durch Rotation, Spiegelung oder Relabeling zu vermeiden.
+* **Speicher-Effizienz:** Verwendet `std::map` und `std::vector` für $O(1)$ und $O(\log N)$ Zugriffe auf kanonische Bänder.
+* **I/O-Optimierung:** Setzt 1 MB Puffer für Schreiboperationen, um HDD/SSD-Bottlenecks zu minimieren, und speichert Gitter komprimiert (ohne die triviale erste Zeile).
 
-### Ausführung (Python Wrapper)
+## 📦 Kompilierung & Nutzung
 
-Die ED-Sudokus können über das Skript `run.py` generiert werden oder direkt über die Konsole:
+Damit das Projekt korrekt kompiliert, muss die Ordnerstruktur wie folgt aussehen. Der `CMakeLists.txt` liegt im Hauptverzeichnis, die Quellcodes im `src`-Ordner.
+
+```text
+Sudoku_Project/
+├── CMakeLists.txt          <-- Build-Konfiguration
+├── src/                    <-- Alle .cpp und .hpp Dateien hier rein
+│   ├── main.cpp
+│   ├── Sudoku_Solver.cpp
+│   ├── Sudoku_Solver.hpp
+│   ├── First_Band_Generator.cpp
+│   └── First_Band_Generator.hpp
+├── build/                  <-- (Wird vom Nutzer erstellt)
+└── README.md
+```
 
 ```bash
-# Generiert alle ED-Sudokus in einem Band-Bereich
-sktvcat -c0 -v0-[ANFANG] -v1-[ENDE] -v2-1
-
-# Beispiel (Indizes 0 bis 415):
-sktvcat -c0 -v0-0 -v1-415
+mkdir build
+cd build
+cmake ..
+make -j$(nproc)
+./config_generator
+```

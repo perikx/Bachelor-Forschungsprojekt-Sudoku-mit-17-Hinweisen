@@ -11,7 +11,7 @@
 // A Band is 3 rows x 9 columns = 27 cells
 using Band = std::array<uint8_t, 27>;
 
-class ConfigGenerator {
+class First_Band {
 private:
     // Store the 416 canonical bands here
     std::set<Band> canonical_bands;
@@ -34,7 +34,7 @@ private:
     Band getCanonical(const Band& input) const;
 
 public:
-    ConfigGenerator();
+    First_Band();
 
     // Main driver: Generates all bands, reduces to 416, and saves to filename
     uint64_t generateAndSave(const std::string& filename);

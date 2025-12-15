@@ -6,11 +6,11 @@
 #include <cstdint>
 
 #ifndef CONFIG_INPUT_PATH
-#define CONFIG_INPUT_PATH "configs.bin"
+#define CONFIG_INPUT_PATH "First_Bands.bin"
 #endif
 
 #ifndef CONFIG_OUTPUT_PATH
-#define CONFIG_OUTPUT_PATH "config_string.txt"
+#define CONFIG_OUTPUT_PATH "First_Bands_string.txt"
 #endif
 
 // Configuration
@@ -75,12 +75,12 @@ int main(int argc, char* argv[]) {
     uint64_t count = 0;
 
     while (inFile.read(reinterpret_cast<char*>(band.data()), BAND_SIZE)) {
-        // Double check we actually read a full band
+        
         if (inFile.gcount() != BAND_SIZE) break;
 
         count++;
         
-        // Write Header
+       
         outFile << "Band #" << count << ":\n";
         
         // Write Formatted Grid

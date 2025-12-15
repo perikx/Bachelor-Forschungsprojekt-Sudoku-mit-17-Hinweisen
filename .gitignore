@@ -4,6 +4,8 @@
 #IDEA folder
 .idea/
 
+external/
+
 #VS-code
 .vscode/
 
