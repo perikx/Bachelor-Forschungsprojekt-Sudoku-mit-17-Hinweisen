@@ -1,38 +1,38 @@
-#include "First_Band_Generator.hpp"
-#include "Sudoku_Solver.hpp"
 #include <iostream>
 #include <chrono>
-
-#ifndef CONFIG_OUTPUT_PATH
-#define CONFIG_OUTPUT_PATH "First_Bands.bin"
-#endif
+#include <omp.h>
+#include "Sudoku_Solver.hpp"
+#include "First_Band_Generator.hpp"
 
 int main() {
-    std::cout << "--- Sudoku Configuration Generator ---" << std::endl;
-    
-    First_Band First_Bands;
-    
-    std::cout << "Phase 1: Generating First Bands..." << std::endl;
-    std::cout << "Saving to: " << CONFIG_OUTPUT_PATH << std::endl;
-    
-    // Start Timer
-    auto start = std::chrono::high_resolution_clock::now();
-    
-    First_Bands.generateAndSave(CONFIG_OUTPUT_PATH);
-    
-    auto end = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<double> elapsed = end - start;
-    std::cout << "Phase 1 Time taken: " << elapsed.count() << "s" << std::endl;
+    // Optimierung: I/O Synchronisation ausschalten für minimalen Overhead
+    std::cin.tie(NULL);
 
-    std::cout << "--- Starting Phase 2: Generating ED Grids ---" << std::endl;
+    std::cout << "=== Sudoku ED Enumeration ===" << std::endl;
+    std::cout << "Hardware Concurrency: " << omp_get_max_threads() << " Threads" << std::endl;
 
     Sudoku_Solver solver;
 
-    // Load the bands
+    //Initialisierung (Laden der Bänder)
+    auto start_init = std::chrono::high_resolution_clock::now();
     solver.init();
+    auto end_init = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double> diff_init = end_init - start_init;
+    std::cout << "Initialisierung abgeschlossen in " << diff_init.count() << "s\n" << std::endl;
 
-    // files saved to local folder
-    solver.generateAndSave("ED_Sudoku"); 
+    // Berechnung starten
+    std::cout << "Starte Berechnung der 5.472.730.538 Gitter..." << std::endl;
+    auto start_solve = std::chrono::high_resolution_clock::now();
+
+    solver.generateAndSave();
+
+    auto end_solve = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double> diff_solve = end_solve - start_solve;
+
+    
+    std::cout << "\n=== FERTIG ===" << std::endl;
+    std::cout << "Gesamtlaufzeit: " << diff_solve.count() << " s" << std::endl;
+    std::cout << "Das entspricht ca. " << (diff_solve.count() / 3600.0) << " Stunden." << std::endl;
 
     return 0;
 }

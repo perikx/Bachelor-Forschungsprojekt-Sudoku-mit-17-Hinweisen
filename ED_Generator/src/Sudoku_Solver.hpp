@@ -1,38 +1,41 @@
-#pragma once
+#ifndef SUDOKU_SOLVER_HPP
+#define SUDOKU_SOLVER_HPP
 
 #include <vector>
-#include <string>
-#include <set>
 #include <array>
-#include <map>
+#include <set>
 #include <cstdint>
+#include <fstream>
+#include <unordered_map>
+#include "Sudoku_Definitions.hpp"
 
-
-using Band = std::array<uint8_t, 27>;
-using Grid = std::array<uint8_t, 81>;
+struct SudokuBuffer;
 
 class Sudoku_Solver {
-
-private:
-    std::set<Band> cannonical_First_Bands;
-
-    std::vector<Band> canonical_vector; 
-    std::map<Band, int> canonical_map;
-
-    //Canonicalization
-
-    int getBandID(Band b) const; 
-
-    Band relabel(const Band& input) const;
-    Band getCanonical(const Band& input) const;
-
-    //Recursive Solver 
-    long long solveRec(Grid& grid, int row, int idxB1,std::ofstream& out) const;
-    long long solveRow(Grid& grid, int row, int col, int idxB1,std::ofstream& out) const;
-    bool isSafe(const Grid& grid, int row, int col, int num) const;
-
 public:
     Sudoku_Solver();
     void init();
-    void generateAndSave(const std::string& filename);
+    void generateAndSave(); 
+
+private:
+    // Datenstrukturen
+    std::vector<Band> canonical_vector;
+    std::unordered_map<Band, int, BandHash> raw_to_id_map; // Für Band-> ID look up
+    int box_indices[81];
+
+    //Backtracking solver
+    long long solve(Grid& g, int cellIdx, int band1Idx, uint16_t* rows, uint16_t* cols, uint16_t* boxes, std::ofstream& outfile) const;
+
+    // Minlex-Checks
+    bool checkIsMinimal(const Grid& baseGrid) const;
+    int compareBands(const Band& a, const Band& b)const;
+    // Helfer
+    void extractBand(const Grid& g, int bandIdx, Band& out) const;
+    void relabelGrid(const Grid& g, Grid& out) const;
+    int compareGridsLex(const Grid& a, const Grid& b) const;
+    //Benutzt die Map von First_Bands
+    int getBandID(Band b) const;
+    Band relabelBand(const Band& input) const;
+   
 };
+#endif

@@ -2,67 +2,55 @@
 #include <iostream>
 #include <algorithm>
 #include <cstring>
-#include <vector>
-#include <array>
 #include <omp.h>
 
-// Pre-computed permutations of Rows {0, 1, 2}
 static const std::vector<std::vector<int>> PERMS_3 = {
     {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}
 };
 
-First_Band::First_Band() {}
+First_Band_Generator::First_Band_Generator() {}
 
-bool First_Band::isSafe(const std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, int num) const {
-    // Block Check 
+// Checkt ob ich num in diesem Feld eintragen darf
+inline bool First_Band_Generator::isSafe(const std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, int num) const {
+    // Coloumn Check
+    for (int r = 0; r < row; ++r) { 
+        if (grid[r][col] == num) return false; 
+    }
+    
     int block_start_col = (col / 3) * 3;
+   
+    //Block Check
     for (int r = 0; r < row; ++r) {
         for (int c = block_start_col; c < block_start_col + 3; ++c) {
             if (grid[r][c] == num) return false;
         }
     }
-
-     //Column Check 
-    for (int r = 0; r < row; ++r) {
-        if (grid[r][col] == num) return false;
-    }
-
-    // Check row 
-    for (int c = 0; c < col; ++c) {
-        if (grid[row][c] == num) return false;
-    }
-
     return true;
+
+    //Row check nicht nötig da es in generateRows schon geprüft wird
 }
 
-void First_Band::generateRows(std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, uint16_t row_mask, std::vector<Band>& results) {
-    // Base case: Finished filling the band (Row 3, Col 0 effectively)
+
+void First_Band_Generator::generateRows(std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, uint16_t row_mask, std::vector<Band>& results) {
     if (row == 3) {
         Band b;
-        for (int r = 0; r < 3; r++)
-            for (int c = 0; c < 9; c++)
-                b[r * 9 + c] = grid[r][c];
+        std::memcpy(b.data(), grid.data(), 27);
         results.push_back(b);
         return;
     }
 
-    // Move to next row if end of column
-    if (col == 9) {
-        generateRows(grid, row + 1, 0, 0, results);
-        return;
+    if (col == 9) { 
+        generateRows(grid, row + 1, 0, 0, results); return; 
     }
 
-    // Optimization: Row 0 is fixed to 1..9, no need to generate it
     if (row == 0) {
         grid[0][col] = col + 1;
         generateRows(grid, row, col + 1, 0, results);
         return;
     }
-
-    // Try values 1..9
     for (int num = 1; num <= 9; num++) {
         int bit = (1 << num);
-        if (!(row_mask & bit)) { // Row uniqueness
+        if (!(row_mask & bit)) {
             if (isSafe(grid, row, col, num)) {
                 grid[row][col] = num;
                 generateRows(grid, row, col + 1, row_mask | bit, results);
@@ -71,69 +59,47 @@ void First_Band::generateRows(std::array<std::array<uint8_t, 9>, 3>& grid, int r
     }
 }
 
-Band First_Band::relabel(const Band& input) const {
+//Normiert die erste Zeile aus -> 123456789
+Band First_Band_Generator::relabel(const Band& input) const {
     Band output;
     uint8_t map[10] = {0}; 
-    int next_symbol = 1;
-     
-    for (int i = 0; i < 9; i++) { 
+    uint8_t next_symbol = 1;
+    for (int i = 0; i < 27; i++) {
         uint8_t val = input[i];
-        if (map[val] == 0) {
-            map[val] = next_symbol++;
-        }
-    }
-    for (size_t i = 0; i < input.size(); ++i) { 
-        output[i] = map[input[i]];
+        if (map[val] == 0) map[val] = next_symbol++;
+        output[i] = map[val];
     }
     return output;
 }
 
-Band First_Band::getCanonical(const Band& b) const {
-    Band min_band = relabel(b); // Start with identity relabel
+Band First_Band_Generator::getCanonical(const Band& b) const {
+    Band min_band = relabel(b);
     Band transformed;
-
-    // 6 (Rows) * 6 (Stacks) * 216 (Cols) also 7776 Symmetries:
-    
-    // Loop Permutation of Rows (0,1,2)
     for (const auto& p_row : PERMS_3) {
-        // Loop Permutation of Stacks (0,1,2)
         for (const auto& p_stack : PERMS_3) {
-            // Loop Permutations of Columns within Stacks
-            for (const auto& p_c1 : PERMS_3) {     // Stack 0 cols
-                for (const auto& p_c2 : PERMS_3) { // Stack 1 cols
-                    for (const auto& p_c3 : PERMS_3) { // Stack 2 cols
-                        
-                        // Construct transformed band
+            for (const auto& p_c1 : PERMS_3) {     
+                for (const auto& p_c2 : PERMS_3) { 
+                    for (const auto& p_c3 : PERMS_3) { 
+                        const int* pr = p_row.data();
+                        const int* ps = p_stack.data();
+                        const int* pc1 = p_c1.data();
+                        const int* pc2 = p_c2.data();
+                        const int* pc3 = p_c3.data();
                         for (int r_idx = 0; r_idx < 3; ++r_idx) {
-                            int src_r = p_row[r_idx];
-                            
-                            // Stack 0
-                            int src_s0 = p_stack[0];
-                            const auto& perm0 = (src_s0 == 0) ? p_c1 : (src_s0 == 1 ? p_c2 : p_c3);
-                            for (int c = 0; c < 3; ++c) {
-                                transformed[r_idx * 9 + c] = b[src_r * 9 + src_s0 * 3 + perm0[c]];
-                            }
-
-                            // Stack 1
-                            int src_s1 = p_stack[1];
-                            const auto& perm1 = (src_s1 == 0) ? p_c1 : (src_s1 == 1 ? p_c2 : p_c3);
-                            for (int c = 0; c < 3; ++c) {
-                                transformed[r_idx * 9 + 3 + c] = b[src_r * 9 + src_s1 * 3 + perm1[c]];
-                            }
-
-                            // Stack 2
-                            int src_s2 = p_stack[2];
-                            const auto& perm2 = (src_s2 == 0) ? p_c1 : (src_s2 == 1 ? p_c2 : p_c3);
-                            for (int c = 0; c < 3; ++c) {
-                                transformed[r_idx * 9 + 6 + c] = b[src_r * 9 + src_s2 * 3 + perm2[c]];
+                            int src_r = pr[r_idx];
+                            int base_dest_r = r_idx * 9;
+                            int base_src_r = src_r * 9;
+                            for (int s = 0; s < 3; ++s) {
+                                int src_s = ps[s];
+                                const int* perm = (src_s == 0) ? pc1 : (src_s == 1 ? pc2 : pc3);
+                                int base_src_s = base_src_r + src_s * 3;
+                                transformed[base_dest_r + s*3 + 0] = b[base_src_s + perm[0]];
+                                transformed[base_dest_r + s*3 + 1] = b[base_src_s + perm[1]];
+                                transformed[base_dest_r + s*3 + 2] = b[base_src_s + perm[2]];
                             }
                         }
-
-                        // Relabel to ensure standard form (First row starts 1,2,3...)
                         Band candidate = relabel(transformed);
-                        if (candidate < min_band) {
-                            min_band = candidate;
-                        }
+                        if (candidate < min_band) min_band = candidate;
                     }
                 }
             }
@@ -142,56 +108,53 @@ Band First_Band::getCanonical(const Band& b) const {
     return min_band;
 }
 
-uint64_t First_Band::generateAndSave(const std::string& filename) {
-    std::cout << "Generating all First Bands..." << std::endl;
-    
+
+void First_Band_Generator::generateAndPopulate(std::unordered_map<Band, int, BandHash>& raw_to_id_map,std::vector<Band>& canonical_vector) {
+
+    std::cout << "1. Generating Raw Bands (~2.6M)..." << std::endl;
     std::vector<Band> raw_bands;
-    raw_bands.reserve(2612736); // Expected 2.612.736 possible Bands (http://www.afjarvis.org.uk/maths/felgenhauer_jarvis_spec1.pdf Seite 3 )
-    
+    raw_bands.reserve(2612736); 
     std::array<std::array<uint8_t, 9>, 3> grid;
-    
+    for(auto& row : grid) row.fill(0);
     generateRows(grid, 0, 0, 0, raw_bands);
     
+    std::cout << "2. Calculating Canonicals (Parallel)..." << std::endl;
+    // Berechne für alle 2.6M Bänder die kanonische Form parallel
+    std::vector<Band> computed_canons(raw_bands.size());
     
-
-    if (raw_bands.size() != 2612736)  std::cout << "Warning:Generated " << raw_bands.size() << " instead of 2612736 Bands " << std::endl;
-    
-    else std::cout << "Generated " << raw_bands.size() << " valid bands." << std::endl;
-
-    std::cout << "Reducing to Canonical Forms..." << std::endl;
-    
-    
-    int processed = 0;
-    int total = raw_bands.size();
-
     #pragma omp parallel for schedule(dynamic)
-    for (int i = 0; i < total; ++i) {
-        Band canon = getCanonical(raw_bands[i]);
+    for(size_t i = 0; i < raw_bands.size(); i++) {
+        computed_canons[i] = getCanonical(raw_bands[i]); //Mapt alle cannon Bänder zu ihren Symmetrisch Äquivalenten Bändern
+    }
+    
+    std::cout << "3. Building Lookup Maps..." << std::endl;
+    // Map erstellen
+    canonical_vector.clear();
+    raw_to_id_map.clear();
+    raw_to_id_map.reserve(raw_bands.size());
+    
+    std::unordered_map<Band, int, BandHash> canon_to_id;
+    
+    for(size_t i = 0; i < raw_bands.size(); i++) {
+        const Band& raw = raw_bands[i];
+        const Band& canon = computed_canons[i];
         
-        #pragma omp critical
-        {
-            canonical_bands.insert(canon);
-            processed++;
-            if (processed % 100000 == 0) {
-                std::cout << "Processed " << processed << "/" << total 
-                          << " | Found: " << canonical_bands.size() << "\r" << std::flush;
-            }
+        int id;
+        auto it = canon_to_id.find(canon);
+        if (it == canon_to_id.end()) {
+            // Neues kanonisches Band gefunden
+            id = (int)canonical_vector.size();
+            canonical_vector.push_back(canon);
+            canon_to_id[canon] = id;
+        } else {
+            id = it->second;
         }
-    }
-    std::cout << std::endl << "Reduction Complete." << std::endl;
-    std::cout << "Final Count of Essentially Different First Bands: " << canonical_bands.size() << std::endl;
-
-    if (canonical_bands.size() != 416) {
-        std::cerr << "WARNING: Expected 416 bands, but found " << canonical_bands.size() << "!" << std::endl;
+        
+        // Map raw -> ID speichern
+        raw_to_id_map[raw] = id;
     }
 
-    std::cout << "Saving to " << filename << "..." << std::endl;
-    std::ofstream outFile(filename, std::ios::binary);
-    if (!outFile) return 0;
-
-    for (const auto& band : canonical_bands) {
-        outFile.write(reinterpret_cast<const char*>(band.data()), band.size());
-    }
-
-    return canonical_bands.size();
+    
+    std::cout << "Done. " << canonical_vector.size() << " unique canonicals found." << std::endl;
+    std::cout << "Raw Lookup Map size: " << raw_to_id_map.size() << std::endl;
 }

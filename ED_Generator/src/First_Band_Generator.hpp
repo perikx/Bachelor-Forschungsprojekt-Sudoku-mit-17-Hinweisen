@@ -1,41 +1,28 @@
 #pragma once
 #include <vector>
 #include <array>
-#include <string>
-#include <fstream>
 #include <cstdint>
-#include <set>
-#include <atomic>
-#include <mutex>
+#include <unordered_map>
+#include <vector>
+#include"Sudoku_Definitions.hpp"
 
-// A Band is 3 rows x 9 columns = 27 cells
-using Band = std::array<uint8_t, 27>;
-
-class First_Band {
+class First_Band_Generator {
 private:
-    // Store the 416 canonical bands here
-    std::set<Band> canonical_bands;
-    
-    // Internal counters
-    std::atomic<uint64_t> total_valid_bands{0};
-    
-    // Helper to check if placing 'num' at (row, col) is valid within the band
-    // Grid is 3x9.
-    bool isSafe(const std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, int num) const;
-
-    // Recursive backtracking to generate all valid bands given Row 1 is 1..9
+    // Helper
+    inline bool isSafe(const std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, int num) const;
     void generateRows(std::array<std::array<uint8_t, 9>, 3>& grid, int row, int col, uint16_t row_mask, std::vector<Band>& results);
-
-    // Canonicalization Helpers
-    // Apply relabeling so that the first found numbers become 1, 2, 3...
-    Band relabel(const Band& input) const;
     
-    // Apply structural symmetries (Rows, Stacks, Columns) and return the lexicographically smallest version
+    Band relabel(const Band& input) const;
     Band getCanonical(const Band& input) const;
 
 public:
-    First_Band();
+    First_Band_Generator();
 
-    // Main driver: Generates all bands, reduces to 416, and saves to filename
-    uint64_t generateAndSave(const std::string& filename);
+    // Generiert ALLES im RAM und füllt die Output-Parameter
+    // raw_to_id_map: Mapped JEDES der 2.6M Raw-Bänder auf seine Canonical-ID (0-415)
+    // canonical_vector: Liste der 416 einzigartigen kanonischen Bänder (Index = ID)
+    void generateAndPopulate(
+        std::unordered_map<Band, int, BandHash>& raw_to_id_map,
+        std::vector<Band>& canonical_vector
+    );
 };
