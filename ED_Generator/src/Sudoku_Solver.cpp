@@ -316,16 +316,6 @@ bool Sudoku_Solver::checkIsMinimal(const Grid& baseGrid) const {
 
                         const int* colPerms[3] = { PERMS_3[cp1], PERMS_3[cp2], PERMS_3[cp3] };
 
-                        // --- KERN DER KOPIER-LOGIK ---
-                        
-                        // Performance-Optimierung: Wir füllen erst nur die erste Zeile!
-                        // Wenn die erste Zeile (nach Relabeling) schon größer ist als baseGrid,
-                        // können wir uns die restlichen 80 Zellen sparen.
-                        
-                        // Diese Optimierung erfordert, dass dein 'relabelGrid' auch
-                        // partiell arbeiten kann oder du implementierst hier einen Quick-Check.
-                        // Der Einfachheit halber hier der Code für das VOLLE Grid,
-                        // aber für Speed solltest du hier zuerst Zeile 0 prüfen.
 
                         for (int r = 0; r < 9; ++r) {
                             int r_band = r / 3;
