@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <omp.h>
+#include<set>
 
 static const std::vector<std::vector<int>> PERMS_3 = {
     {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}
@@ -128,33 +129,31 @@ void First_Band_Generator::generateAndPopulate(std::unordered_map<Band, int, Ban
     }
     
     std::cout << "3. Building Lookup Maps..." << std::endl;
-    // Map erstellen
-    canonical_vector.clear();
+
+    // 1. Alle computed_canons in ein Set werfen -> Automatisches Sortieren + Unique
+    // std::set sortiert std::array lexikographisch korrekt
+    std::set<Band> sorted_unique_canons(computed_canons.begin(), computed_canons.end());
+
+    // 2. Den Vektor befüllen (Index 0 ist jetzt das mathematisch kleinste Band)
+    canonical_vector.assign(sorted_unique_canons.begin(), sorted_unique_canons.end());
+
+    // 3. Temporäre Map für schnellen ID-Lookup beim Befüllen der raw_map
+    // Wir nutzen std::map hier, damit wir die strikte Ordnung behalten,
+    // aber eigentlich reicht hier unordered_map, da canonical_vector schon sortiert ist.
+    // Für die Zuweisung ist der Lookup Speed wichtiger.
+    std::unordered_map<Band, int, BandHash> canon_to_id;
+    for(size_t i = 0; i < canonical_vector.size(); ++i) {
+        canon_to_id[canonical_vector[i]] = static_cast<int>(i);
+    }
+    
+    // 4. Raw Map befüllen
     raw_to_id_map.clear();
     raw_to_id_map.reserve(raw_bands.size());
     
-    std::unordered_map<Band, int, BandHash> canon_to_id;
-    
     for(size_t i = 0; i < raw_bands.size(); i++) {
-        const Band& raw = raw_bands[i];
-        const Band& canon = computed_canons[i];
-        
-        int id;
-        auto it = canon_to_id.find(canon);
-        if (it == canon_to_id.end()) {
-            // Neues kanonisches Band gefunden
-            id = (int)canonical_vector.size();
-            canonical_vector.push_back(canon);
-            canon_to_id[canon] = id;
-        } else {
-            id = it->second;
-        }
-        
-        // Map raw -> ID speichern
-        raw_to_id_map[raw] = id;
+        raw_to_id_map[raw_bands[i]] = canon_to_id[computed_canons[i]];
     }
-
-    
+ 
     std::cout << "Done. " << canonical_vector.size() << " unique canonicals found." << std::endl;
     std::cout << "Raw Lookup Map size: " << raw_to_id_map.size() << std::endl;
 }

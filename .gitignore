@@ -6,6 +6,8 @@
 
 external/
 
+ED_Generator/ED_Generator
+
 #VS-code
 .vscode/
 

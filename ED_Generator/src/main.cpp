@@ -36,3 +36,35 @@ int main() {
 
     return 0;
 }
+
+
+//Zum auslesen von Datein später
+/*
+// Liest 41 Bytes und macht daraus wieder ein 81-Zahlen Grid
+bool readPacked(std::ifstream& in, Grid& g) {
+    char temp[41];
+    
+    // Lese 41 Bytes auf einmal
+    if (!in.read(temp, 41)) {
+        return false; // Fehler oder Dateiende
+    }
+
+    // Die ersten 40 Bytes enthalten je 2 Zahlen
+    for(int i=0; i<40; ++i) {
+        uint8_t byte = static_cast<uint8_t>(temp[i]);
+        
+        // 1. Zahl: Byte um 4 nach rechts schieben
+        g[2*i] = (byte >> 4) & 0x0F; 
+        
+        // 2. Zahl: Byte mit 00001111 (0x0F) maskieren
+        g[2*i+1] = byte & 0x0F;      
+    }
+
+    // Das letzte Byte enthält nur die 81. Zahl (High Nibble)
+    uint8_t lastByte = static_cast<uint8_t>(temp[40]);
+    g[80] = (lastByte >> 4) & 0x0F;
+
+    return true;
+}
+
+*/

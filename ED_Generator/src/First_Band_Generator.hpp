@@ -18,7 +18,6 @@ private:
 public:
     First_Band_Generator();
 
-    // Generiert ALLES im RAM und füllt die Output-Parameter
     // raw_to_id_map: Mapped JEDES der 2.6M Raw-Bänder auf seine Canonical-ID (0-415)
     // canonical_vector: Liste der 416 einzigartigen kanonischen Bänder (Index = ID)
     void generateAndPopulate(

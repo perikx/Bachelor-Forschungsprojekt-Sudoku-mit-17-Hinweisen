@@ -16,17 +16,17 @@ set(SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ED_Generator")
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 
-add_executable(config_generator 
+add_executable(Sudoku_Generator
     "${SRC_DIR}/main.cpp" 
     "${SRC_DIR}/First_Band_Generator.cpp"
     "${SRC_DIR}/Sudoku_Solver.cpp"
 )
 
 if(OpenMP_CXX_FOUND)
-    target_link_libraries(config_generator PRIVATE OpenMP::OpenMP_CXX)
+    target_link_libraries(Sudoku_Generator PRIVATE OpenMP::OpenMP_CXX)
 endif()
 
-set_target_properties(config_generator PROPERTIES
+set_target_properties(Sudoku_Generator PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${OUTPUT_DIR}"
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${OUTPUT_DIR}"
 )

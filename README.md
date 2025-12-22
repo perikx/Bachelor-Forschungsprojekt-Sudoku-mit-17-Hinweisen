@@ -1,44 +1,83 @@
-# Bachelor-Forschungsprojekt: Sudoku mit 17 Hinweisen
+# Sudoku Grid Generator (Essentially Different Grids)
 
-Dieses Repository beinhaltet die Implementierung und Forschungsergebnisse zur Generierung und Analyse von Sudoku-Gittern mit der minimalen Anzahl von 17 Hinweisen.
+Dieses Repository enthält die Implementierung eines C++ Generators zur Erzeugung aller wesentlich verschiedenen (essentially different) Sudoku-Lösungsgitter. Das Programm dient als Grundlage für die Analyse von Sudokus mit der minimalen Anzahl von 17 Hinweisen.
 
-## 🚀 Funktionsweise
+## Funktionsweise
 
-Der Algorithmus arbeitet in zwei Phasen, um die enorme Anzahl an möglichen Sudoku-Gittern effizient zu bewältigen:
+Der Algorithmus verwendet ein Backtracking-Verfahren kombiniert mit Methoden der Symmetrie-Reduktion, um den Suchraum von $6,67 \times 10^{21}$ auf die Menge der wesentlich verschiedenen Gitter (ca. 5,47 Milliarden) zu reduzieren.
 
-1.  **Phase 1 (Bänder-Generierung):**
-    Erzeugung der 416 kanonischen "First Bands" (die ersten drei Zeilen), die als fundamentaler Baustein für alle Sudokus dienen. Diese reduzieren den Suchraum drastisch unter Ausnutzung von Symmetrien.
+### 1. Phase: Generierung der Start-Bänder
+Der Algorithmus beginnt nicht mit einem leeren Gitter, sondern nutzt 416 vorberechnete, kanonische "First Bands" (Zeilen 1-3). Diese repräsentieren alle möglichen Startkonfigurationen unter Berücksichtigung der Sudoku-Symmetriegruppe.
 
-2.  **Phase 2 (Gitter-Vervollständigung):**
-    Parallelisierte Generierung der vollständigen Gitter basierend auf den 416 Start-Bändern. Hierbei werden Isomorphien (Rotationen, Spiegelungen, Permutationen) in Echtzeit herausgefiltert.
+### 2. Phase: Vervollständigung und Filterung
+Basierend auf den Start-Bändern werden vollständige Gitter generiert. Vor der Speicherung durchläuft jedes gefundene Gitter einen Minimality-Check, um Isomorphien auszuschließen. Dieser Check erfolgt in zwei Stufen:
 
-## Optimierungen
+* **Strict Mode (ID-basiert):**
+    Sofern die IDs aller Bänder und Stacks im Gitter strikt größer sind als die ID des ersten Bandes, ist das Gitter per Definition minimal bezüglich Transposition und Band-Tausch. Es werden lediglich interne Zeilen- und Spaltenpermutationen geprüft. Dies ist der rechentechnisch günstige Regelfall.
 
-* **Symmetrie-Reduktion:** Implementiert die vollständige Sudoku-Symmetriegruppe, um Duplikate durch Rotation, Spiegelung oder Relabeling zu vermeiden.
-* **Speicher-Effizienz:** Verwendet `std::map` und `std::vector` für $O(1)$ und $O(\log N)$ Zugriffe auf kanonische Bänder.
-* **I/O-Optimierung:** Setzt 1 MB Puffer für Schreiboperationen, um HDD/SSD-Bottlenecks zu minimieren, und speichert Gitter komprimiert (ohne die triviale erste Zeile).
+* **Symmetry Mode (Vollständiger Check):**
+    Falls eine Band- oder Stack-ID identisch zur ID des ersten Bandes ist, wird ein vollständiger Isomorphie-Test durchgeführt (inklusive Transposition). Ein dynamisches Pruning bricht die Überprüfung ab, sobald eine Permutation ein lexikographisch größeres Gitter erzeugt.
 
-## 📦 Kompilierung & Nutzung
+### 3. Datenspeicherung (Bit-Packing)
+Zur Reduktion des Speicherbedarfs und der I/O-Last werden die Gitter komprimiert gespeichert. Zwei Sudoku-Ziffern (4 Bit) werden in einem Byte zusammengefasst. Die Dateigröße pro Gitter beträgt 41 Bytes.
 
-Damit das Projekt korrekt kompiliert, muss die Ordnerstruktur wie folgt aussehen. Der `CMakeLists.txt` liegt im Hauptverzeichnis, die Quellcodes im `src`-Ordner.
+## Kompilierung und Ausführung
 
-```text
-Sudoku_Project/
-├── CMakeLists.txt          <-- Build-Konfiguration
-├── src/                    <-- Alle .cpp und .hpp Dateien hier rein
-│   ├── main.cpp
-│   ├── Sudoku_Solver.cpp
-│   ├── Sudoku_Solver.hpp
-│   ├── First_Band_Generator.cpp
-│   └── First_Band_Generator.hpp
-├── build/                  <-- (Wird vom Nutzer erstellt)
-└── README.md
-```
+Das Projekt benötigt einen C++ Compiler mit C++17 Unterstützung sowie CMake.
 
-```bash
-mkdir build
-cd build
-cmake ..
-make -j$(nproc)
-./config_generator
+**Build-Prozess:**
+
+1.  Verzeichnis erstellen:
+    ```bash
+    mkdir build
+    cd build
+    ```
+
+2.  Konfiguration (Release-Modus empfohlen):
+    ```bash
+    cmake -DCMAKE_BUILD_TYPE=Release ..
+    ```
+
+3.  Kompilieren:
+    ```bash
+   cmake --build .
+    ```
+
+4.  Ausführen:
+    ```bash
+    ./Sudoku_Generator
+    ```
+
+## Datenformat
+
+Die Ausgabe erfolgt in Binärdateien (`solutions_band_X.bin`).
+
+**Spezifikation (41 Bytes):**
+* **Byte 0-39:** Jedes Byte enthält zwei Ziffern.
+    * Bits 4-7 (High Nibble): Ziffer an Index `2*i`
+    * Bits 0-3 (Low Nibble): Ziffer an Index `2*i + 1`
+* **Byte 40:** Enthält die letzte Ziffer (Index 80) im High Nibble.
+
+**Code-Beispiel zum Einlesen:**
+
+```cpp
+#include <fstream>
+#include <vector>
+#include <cstdint>
+
+bool readPacked(std::ifstream& in, std::vector<uint8_t>& grid) {
+    grid.resize(81);
+    char buffer[41];
+
+    if (!in.read(buffer, 41)) return false;
+
+    for(int i = 0; i < 40; ++i) {
+        uint8_t b = static_cast<uint8_t>(buffer[i]);
+        grid[2*i]     = (b >> 4) & 0x0F;
+        grid[2*i+1]   = b & 0x0F;
+    }
+    grid[80] = (static_cast<uint8_t>(buffer[40]) >> 4) & 0x0F;
+
+    return true;
+}
 ```
