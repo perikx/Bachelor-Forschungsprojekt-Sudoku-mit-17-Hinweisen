@@ -281,9 +281,9 @@ Band Sudoku_Solver::relabelBand(const Band& input) const {
 //Get Band ID für minimal Check und zum prunen
 inline int Sudoku_Solver::getBandID(const Band& b) const {
     // Fast Relabeling inline
-   relabelBand(b);
+   Band rb=relabelBand(b);
     // Lookup
-    auto it = raw_to_id_map.find(b);
+    auto it = raw_to_id_map.find(rb);
     if (it != raw_to_id_map.end()) return it->second;
     return 9999; // Fallback, sollte nicht passieren bei vollständigen Bändern
 }
