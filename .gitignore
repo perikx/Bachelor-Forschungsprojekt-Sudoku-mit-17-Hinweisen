@@ -8,6 +8,9 @@ external/
 
 ED_Generator/ED_Generator
 
+src/*
+.github/
+
 #VS-code
 .vscode/
 
@@ -51,4 +54,3 @@ build/
 
 # debug information files
 *.dwo
-
