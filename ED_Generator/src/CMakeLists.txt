@@ -39,7 +39,6 @@ add_executable(run_tests
     "${SRC_DIR}/tests/Test_Sudoku_Solver.cpp" # Deine Test-Datei
     "${SRC_DIR}/First_Band_Generator.cpp"     # Abhängigkeit 1
     "${SRC_DIR}/Sudoku_Solver.cpp"            # Abhängigkeit 2 (wichtig!)
-    # WICHTIG: main.cpp hier NICHT inkludieren, da der Test seine eigene main() hat
 )
 
 # Damit der Test die Header (z.B. "Sudoku_Solver.hpp") im Hauptordner findet:
