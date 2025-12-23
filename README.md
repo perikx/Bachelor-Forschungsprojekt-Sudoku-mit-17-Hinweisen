@@ -45,7 +45,7 @@ Das Projekt benötigt einen C++ Compiler mit C++17 Unterstützung sowie CMake.
 
 4.  Ausführen:
     ```bash
-    ./Sudoku_Generator
+    Sudoku_Generator.exe
     ```
 
 ## Datenformat
