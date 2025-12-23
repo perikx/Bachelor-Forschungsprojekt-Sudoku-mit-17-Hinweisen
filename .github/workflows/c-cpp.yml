@@ -21,7 +21,7 @@ jobs:
 
     # 2. CMake Konfiguration
     - name: Configure CMake
-      run: cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
+      run: cmake -S ED/Generator/src -B build -DCMAKE_BUILD_TYPE=Release
 
     # 3. Bauen des Test-Targets (run_tests)
     - name: Build Tests
