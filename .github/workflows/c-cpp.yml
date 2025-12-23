@@ -1,0 +1,34 @@
+name: C/C++ CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    # 1. Abhängigkeiten installieren (OpenMP und Build-Tools)
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake build-essential libomp-dev
+
+    # 2. CMake Konfiguration
+    - name: Configure CMake
+      run: cmake -S src -B build -DCMAKE_BUILD_TYPE=Release
+
+    # 3. Bauen des Test-Targets (run_tests)
+    - name: Build Tests
+      run: cmake --build build --config Release --target run_tests
+
+    # 4. Tests ausführen (mit ctest)
+    - name: Run Tests
+      run: |
+        cd build
+        ctest --output-on-failure
