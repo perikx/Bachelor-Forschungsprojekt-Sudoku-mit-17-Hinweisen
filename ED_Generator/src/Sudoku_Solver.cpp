@@ -104,7 +104,7 @@ void Sudoku_Solver::generateAndSave() {
 }
 
 // Holt einen vertikalen Stack als Band aus dem Grid (transponiert)
-inline void Sudoku_Solver::extractStack(const Grid& g, int stackIdx, Band& out) const {
+ void Sudoku_Solver::extractStack(const Grid& g, int stackIdx, Band& out) const {
     int col_start = stackIdx * 3;
     
     // Wir wollen Stack-Spalte 0 in Band-Zeile 0 schreiben
@@ -225,7 +225,7 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
 //Start index Band 2 : 27
 //Start index Band 3 : 54
 // bandIdx muss zwischen 0 und 2 sein
-inline void Sudoku_Solver::extractBand(const Grid& g, int bandIdx, Band& out) const {
+ void Sudoku_Solver::extractBand(const Grid& g, int bandIdx, Band& out) const {
     if(bandIdx < 0 || bandIdx > 2) return;
     std::memcpy(out.data(), g.data() + BAND_OFFSETS[bandIdx], 27);
 }
@@ -235,7 +235,7 @@ inline void Sudoku_Solver::extractBand(const Grid& g, int bandIdx, Band& out) co
 //-1 wenn a<b
 //0 wenn a=b
 //1 wenn a>b
-inline int Sudoku_Solver::compareGridsLex(const Grid& a, const Grid& b) const {
+ int Sudoku_Solver::compareGridsLex(const Grid& a, const Grid& b) const {
     for (int i = 0; i < 81; ++i) {
         if (a[i] < b[i]) return -1;
         if (a[i] > b[i]) return 1;
@@ -244,7 +244,7 @@ inline int Sudoku_Solver::compareGridsLex(const Grid& a, const Grid& b) const {
 }
 
 //Relabel ein Grid sodass Zeile 1 = 123456789
-inline void Sudoku_Solver::relabelGrid(const Grid& g, Grid& out) const{
+ void Sudoku_Solver::relabelGrid(const Grid& g, Grid& out) const{
     uint8_t map[10]; 
 
     // Map aufbauen anhand der ersten Zeile (Index 0-8).
@@ -261,7 +261,7 @@ inline void Sudoku_Solver::relabelGrid(const Grid& g, Grid& out) const{
 }
 
 //Spiegelt ein Grid an der diagonalen
-inline void transposeGrid(const Grid& g, Grid& out) {
+ void Sudoku_Solver::transposeGrid(const Grid& g, Grid& out) {
     for (int r = 0; r < 9; ++r) {
         const uint8_t* src = g.data() + r * 9;
         out[r]      = src[0]; out[r + 9]  = src[1]; out[r + 18] = src[2];
@@ -279,8 +279,7 @@ Band Sudoku_Solver::relabelBand(const Band& input) const {
 }
 
 //Get Band ID für minimal Check und zum prunen
-inline int Sudoku_Solver::getBandID(const Band& b) const {
-    // Fast Relabeling inline
+ int Sudoku_Solver::getBandID(const Band& b) const {
    Band rb=relabelBand(b);
     // Lookup
     auto it = raw_to_id_map.find(rb);
