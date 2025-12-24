@@ -33,8 +33,7 @@ private:
     // Helfer
     void extractBand(const Grid& g, int bandIdx, Band& out) const;
     void extractStack(const Grid& g, int stackIdx, Band& out) const;
-    void relabelGrid(const Grid& g, Grid& out) const;
-    int compareGridsLex(const Grid& a, const Grid& b) const;
+    int compareGrids(const Grid& a, const Grid& b) const;
     static void transposeGrid(const Grid& g, Grid& out);
     //Benutzt die Map von First_Bands
     int getBandID(const Band &b) const;

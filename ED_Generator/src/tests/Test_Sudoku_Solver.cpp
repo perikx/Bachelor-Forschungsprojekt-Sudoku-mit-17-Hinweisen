@@ -28,6 +28,59 @@ void fillGridWithED415(Grid& g) {
     std::memcpy(g.data(), data, 81);
 }
 
+void fillGridWithED415_Permuted12(Grid& g) {
+    const uint8_t data[81] = {
+        2,1,3, 4,5,6, 7,8,9, // Zeile 0 (Startet mit 2, 1... Map wird 2->1, 1->2)
+        4,5,7, 8,9,3, 6,2,1, // Zeile 1
+        9,8,6, 1,2,7, 3,5,4, // Zeile 2
+        
+        1,7,4, 5,3,8, 2,9,6, // Zeile 3
+        5,3,2, 9,6,4, 8,1,7, // Zeile 4
+        6,9,8, 7,1,2, 4,3,5, // Zeile 5
+        
+        3,4,1, 6,8,5, 9,7,2, // Zeile 6
+        7,2,5, 3,4,9, 1,6,8, // Zeile 7
+        8,6,9, 2,7,1, 5,4,3  // Zeile 8
+    };
+    std::memcpy(g.data(), data, 81);
+}
+
+void fillGridWithED368(Grid& g) {
+    const uint8_t data[81] = {
+        1, 2, 3,  4, 5, 6,  7, 8, 9, // Zeile 0
+        4, 5, 7,  2, 8, 9,  6, 1, 3, // Zeile 1
+        8, 6, 9,  7, 3, 1,  2, 5, 4, // Zeile 2
+        
+        2, 3, 1,  5, 6, 4,  8, 9, 7, // Zeile 3
+        5, 8, 6,  9, 7, 3,  4, 2, 1, // Zeile 4
+        9, 7, 4,  1, 2, 8,  3, 6, 5, // Zeile 5
+        
+        3, 1, 2,  6, 4, 5,  9, 7, 8, // Zeile 6
+        6, 9, 8,  3, 1, 7,  5, 4, 2, // Zeile 7
+        7, 4, 5,  8, 9, 2,  1, 3, 6  // Zeile 8
+    };
+    std::memcpy(g.data(), data, 81);
+}
+
+void fillGridWithED400(Grid& g) {
+    const uint8_t data[81] = {
+        1, 2, 3,  4, 5, 6,  7, 8, 9, // Zeile 0
+        4, 5, 7,  3, 8, 9,  6, 1, 2, // Zeile 1
+        8, 9, 6,  1, 7, 2,  3, 5, 4, // Zeile 2
+        
+        2, 3, 1,  5, 6, 4,  9, 7, 8, // Zeile 3
+        6, 4, 9,  8, 1, 7,  5, 2, 3, // Zeile 4
+        7, 8, 5,  2, 9, 3,  1, 4, 6, // Zeile 5
+        
+        3, 1, 2,  6, 4, 5,  8, 9, 7, // Zeile 6
+        5, 7, 4,  9, 3, 8,  2, 6, 1, // Zeile 7
+        9, 6, 8,  7, 2, 1,  4, 3, 5  // Zeile 8
+    };
+    std::memcpy(g.data(), data, 81);
+}
+
+
+
 void test_extractBand() {
     std::cout << "[Test] extractBand (Real Grid)... ";
     Sudoku_Solver solver;
@@ -107,41 +160,6 @@ void test_transposeGrid() {
     std::cout << "OK" << std::endl;
 }
 
-void test_relabelGrid() {
-    std::cout << "[Test] relabelGrid... ";
-    Sudoku_Solver solver;
-    Grid g, out;
-    fillGridWithED415(g);
-
-    // TEST 1: Identität
-    // Da ED415 in der ersten Zeile schon 1..9 ist, 
-    // sollte relabelGrid das Grid NICHT verändern.
-    solver.relabelGrid(g, out);
-    for(int i=0; i<81; ++i) assert(g[i] == out[i]);
-
-    // TEST 2: Echtes Relabeling
-    // Wir vertauschen im Input-Grid alle 1er und 2er.
-    // Die erste Zeile wird also: 2 1 3 4 5 6 7 8 9
-    // relabelGrid muss erkennen: 
-    //   Position 0 hat Wert 2 -> Map[2] = 1
-    //   Position 1 hat Wert 1 -> Map[1] = 2
-    // Das Ergebnis muss wieder das originale ED415 Grid sein!
-    Grid permuted = g;
-    for(int i=0; i<81; ++i) {
-        if (permuted[i] == 1) permuted[i] = 2;
-        else if (permuted[i] == 2) permuted[i] = 1;
-    }
-
-    // Jetzt ist permuted[0] == 2.
-    solver.relabelGrid(permuted, out);
-
-    // Das Ergebnis muss exakt dem Original entsprechen (1 an Pos 0, 2 an Pos 1...)
-    for(int i=0; i<81; ++i) {
-        assert(out[i] == g[i]);
-    }
-
-    std::cout << "OK" << std::endl;
-}
 
 void test_relabelBand() {
     std::cout << "[Test] relabelBand... ";
@@ -174,39 +192,79 @@ void test_relabelBand() {
     std::cout << "OK" << std::endl;
 }
 
-void test_compareGridsLex() {
-    std::cout << "[Test] compareGridsLex... ";
+void swapSymbols(Grid& g, uint8_t v1, uint8_t v2) {
+    for(int i=0; i<81; ++i) {
+        if(g[i] == v1) g[i] = v2;
+        else if(g[i] == v2) g[i] = v1;
+    }
+}
+
+void test_compareGrids_WithPermutations() {
+    std::cout << "[Test] compareGrids Advanced (Permutations)... ";
     Sudoku_Solver solver;
-    Grid g1;
-    fillGridWithED415(g1);
-    Grid g2 = g1;
+    
+    // 1. Lade Baselines
+    Grid base415, base368, base400;
+    fillGridWithED415(base415);
+    fillGridWithED368(base368);
+    fillGridWithED400(base400);
 
-    // Gleichheit
-    assert(solver.compareGridsLex(g1, g2) == 0);
+    // --- TESTFALL A: Identität trotz Permutation (Isomorphie) ---
+    // Wir nehmen ED415 und vertauschen 1 und 2. 
+    // Das Grid sieht im Speicher anders aus, ist aber logisch das gleiche Sudoku.
+    Grid perm415 = base415;
+    swapSymbols(perm415, 1, 2); 
+    
+    // Das permuted Grid fängt jetzt mit "2 1 3..." an.
+    // compareGrids sollte das erkennen und 0 zurückgeben.
+    assert(solver.compareGrids(perm415, base415) == 0);
 
-    // g2 kleiner machen (letztes Element verringern)
-    // g1[80] ist 3. Wir setzen g2[80] auf 1.
-    g2[80] = 1; 
-    // g1 ist jetzt größer als g2 -> return 1
-    assert(solver.compareGridsLex(g1, g2) == 1);
-    // g2 ist kleiner als g1 -> return -1
-    assert(solver.compareGridsLex(g2, g1) == -1);
+    // Test mit ED368 (Tausche 3 und 9)
+    Grid perm368 = base368;
+    swapSymbols(perm368, 3, 9);
+    assert(solver.compareGrids(perm368, base368) == 0);
+
+
+    // --- TESTFALL B: Kleiner (Pruning Success) ---
+    // Wir nehmen das permutierte Grid und machen es an einer Stelle "kleiner".
+    // Index 9 (Zeile 1, Spalte 0) ist bei ED415 eine '4'.
+    // Wir setzen es auf '3'. Da '3' in Zeile 0 an Pos 2 steht (bei Original 1,2,3),
+    // müssen wir aufpassen.
+    // Einfacher: Wir verringern den Wert an Index 9 im PERMUTIERTEN Grid.
+    
+    Grid smaller = perm415; 
+    // In perm415 ist Index 9 immer noch '4' (da wir nur 1&2 getauscht haben).
+    // Wir setzen es auf ein Symbol, das nach dem Relabeling kleiner ist als 4.
+    // Da 1 und 2 getauscht sind: Map[1]=2, Map[2]=1. Map[3]=3. 
+    // Wir setzen Index 9 auf 2. 
+    // Map[2] ergibt 1. 
+    // Original an Index 9 ist 4.
+    // Vergleich: 1 < 4 -> Return -1.
+    smaller[9] = 2; 
+    assert(solver.compareGrids(smaller, base415) == -1);
+
+
+    // --- TESTFALL C: Größer (Kein Pruning) ---
+    Grid larger = perm415;
+    // Wir setzen Index 9 auf 8.
+    // Map[8] = 8.
+    // Original Index 9 = 4.
+    // 8 > 4 -> Return 1.
+    larger[9] = 8;
+    assert(solver.compareGrids(larger, base415) == 1);
 
     std::cout << "OK" << std::endl;
 }
-
 int main() {
-    std::cout << "=== Starte Unit Tests mit Real-World Grid (ED 415) ===" << std::endl;
+    std::cout << "=== Starte Unit Tests mit echten Grids ===" << std::endl;
     
     test_extractBand();
     test_extractStack();
     test_transposeGrid();
-    test_relabelGrid();
     test_relabelBand();
-    test_compareGridsLex();
+    test_compareGrids_WithPermutations();
     
-    // getBandID Test lassen wir generisch/mocked, da wir die riesige Map nicht laden
-
+    
     std::cout << "=== Alle Tests erfolgreich bestanden! ===" << std::endl;
     return 0;
 }

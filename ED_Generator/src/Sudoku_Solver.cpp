@@ -51,7 +51,7 @@ void Sudoku_Solver::generateAndSave() {
 
     // Parallelize over the 416 canonical first bands.
     #pragma omp parallel for schedule(dynamic) reduction(+:global_total)
-    for (int i = 0; i < static_cast<int>(canonical_vector.size()); ++i) {
+    for (int i = 391-24; i < static_cast<int>(canonical_vector.size()); ++i) {
         const Band& B1 = canonical_vector[i];
         
         std::stringstream ss;
@@ -231,33 +231,22 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
 }
 
 
-//Vergleicht 2 Grids Lexikographisch 
+//Vergleicht 2 Grids
 //-1 wenn a<b
 //0 wenn a=b
 //1 wenn a>b
- int Sudoku_Solver::compareGridsLex(const Grid& a, const Grid& b) const {
-    for (int i = 0; i < 81; ++i) {
-        if (a[i] < b[i]) return -1;
-        if (a[i] > b[i]) return 1;
+ int Sudoku_Solver::compareGrids(const Grid& a, const Grid& b) const {
+    uint8_t map[10]; 
+   for (int i = 0; i < 9; ++i) {
+        map[a[i]] = i + 1;
+    }
+   
+    for (int i = 9; i < 81; ++i) {
+       uint8_t val_relabeled = map[a[i]];
+        if (val_relabeled < b[i]) return -1;
+        if (val_relabeled > b[i]) return 1;
     }
     return 0;
-}
-
-//Relabel ein Grid sodass Zeile 1 = 123456789
- void Sudoku_Solver::relabelGrid(const Grid& g, Grid& out) const{
-    uint8_t map[10]; 
-
-    // Map aufbauen anhand der ersten Zeile (Index 0-8).
-    for (int i = 0; i < 9; ++i) {
-        uint8_t val = g[i];
-        map[val] = i + 1;  // Der Wert 'val' wird zur Ziffer (i+1)
-        out[i]   = i + 1;  // Die erste Zeile wird immer 1..9
-    }
-
-    // Den Rest des Grids (Index 9-80) mit der fertigen Map übersetzen.
-    for (int i = 0; i < 81; ++i) {
-        out[i] = map[g[i]];
-    }
 }
 
 //Spiegelt ein Grid an der diagonalen
@@ -273,8 +262,12 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
 Band Sudoku_Solver::relabelBand(const Band& input) const {
     std::array<uint8_t, 10> map = {0};
     Band output;
-    for(int i=0; i<9; ++i) map[input[i]] = i + 1;
-    for(int i=0; i<27; ++i) output[i] = map[input[i]];
+    for(int i=0; i<9; ++i) {
+    map[input[i]] = i + 1;
+    output[i]=i+1;
+    }
+
+    for(int i=9; i<27; ++i) output[i] = map[input[i]];
     return output;
 }
 
@@ -312,9 +305,7 @@ int Sudoku_Solver::compareBands(const Band& a,const Band& b) const{
 bool Sudoku_Solver::checkIsMinimal(const Grid& baseGrid, int id_b1, int id_b2, int id_b3, int id_s1, int id_s2, int id_s3) const {
     Grid workGrid;
     // workGrid muss nicht genullt werden, da wir es eh überschreiben
-    
     Grid permGrid;
-    Grid relabeled;
 
     // Arrays für schnellen Zugriff in der Schleife
     const int bandIDs[3] = { id_b1, id_b2, id_b3 };
@@ -365,7 +356,6 @@ bool Sudoku_Solver::checkIsMinimal(const Grid& baseGrid, int id_b1, int id_b2, i
                 for (int rp2 = 0; rp2 < 6; rp2++) {
                    // Gleiche Logik: Wenn wir im Original sind und nix tauschen, ist rp > 0 sinnlos,
                    // da das Backtracking schon sortiert. Aber sicherheitshalber lassen wir es oft drin.
-                   // Die aggressivste Optimierung wäre:
                    if (phase == 0 && bp == 0 && rp2 > 0) continue; 
 
                    for (int rp3 = 0; rp3 < 6; rp3++) {
@@ -408,8 +398,8 @@ bool Sudoku_Solver::checkIsMinimal(const Grid& baseGrid, int id_b1, int id_b2, i
                                     permGrid[dst_base + s*3 + 2] = workGrid[s_base + cp[2]];
                                 }
                             } 
-                            relabelGrid(permGrid, relabeled);
-                            if (compareGridsLex(relabeled, baseGrid) < 0) return false;
+                            
+                            if (compareGrids(permGrid, baseGrid) < 0) return false;
                         }
                         }
                         }
@@ -425,7 +415,6 @@ bool Sudoku_Solver::checkIsMinimal(const Grid& baseGrid, int id_b1, int id_b2, i
 //Für Grids wo Band1<Band2<Band3 
 bool Sudoku_Solver::checkIsMinimalPartial(const Grid& baseGrid) const {
     Grid permGrid;
-    Grid relabeled;
 
     // 1. Stack Permutationen (6 Iterationen)
     // Wir müssen prüfen, ob Stack-Tausch ein kleineres Gitter erzeugt
@@ -474,9 +463,7 @@ bool Sudoku_Solver::checkIsMinimalPartial(const Grid& baseGrid) const {
                         }
                     }
 
-                    relabelGrid(permGrid, relabeled);
-
-                    if (compareGridsLex(relabeled, baseGrid) < 0) return false;
+                    if (compareGrids(permGrid, baseGrid) < 0) return false;
                 }
                 }
                 }
