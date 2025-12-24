@@ -51,7 +51,7 @@ void Sudoku_Solver::generateAndSave() {
 
     // Parallelize over the 416 canonical first bands.
     #pragma omp parallel for schedule(dynamic) reduction(+:global_total)
-    for (int i = 391-24; i < static_cast<int>(canonical_vector.size()); ++i) {
+    for (int i = 0; i < static_cast<int>(canonical_vector.size()); ++i) {
         const Band& B1 = canonical_vector[i];
         
         std::stringstream ss;
