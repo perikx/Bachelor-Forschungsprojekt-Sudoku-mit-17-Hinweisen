@@ -10,26 +10,38 @@
 #include <omp.h>
 
 namespace {
+    // Permutationstabellen für Zeilen/Spalten innerhalb eines Bandes/Stacks (3! = 6 Möglichkeiten)
     const int PERMS_3[6][3] = {
         {0,1,2}, {0,2,1}, {1,0,2}, {1,2,0}, {2,0,1}, {2,1,0}
     };
+    // Start-Indizes der drei Bänder (Reihe 0, Reihe 3, Reihe 6)
     const int BAND_OFFSETS[3] = {0, 27, 54};
 
-    inline void writePacked(std::ofstream& out, const Grid& g) {
-    char temp[41];
-    for(int i=0; i<40; ++i) {
-        // High Nibble: Gerade Indizes (0, 2, 4...)
-        // Low Nibble: Ungerade Indizes (1, 3, 5...)
-        temp[i] = (g[2*i] << 4) | (g[2*i+1] & 0x0F);
+    /*
+     * HELPER: writePacked
+     * ------------------------------------------------------------------
+     * Komprimiert das Gitter, um Speicherplatz zu sparen.
+     * Ein Sudoku hat 81 Zahlen (1-9). Statt 81 Bytes zu nutzen, werden
+     * je zwei Zahlen in ein Byte gepackt (4 Bit pro Zahl).
+     * Ergebnis: 41 Bytes pro Lösung statt 81 Bytes.
+     * Statt über 400GB an Grids zu speicher sind es nur ~220GB
+     */
+    inline void writePacked(Writer& writer, const Grid& g) {
+        char temp[41];
+        for(int i=0; i<40; ++i) {
+            temp[i] = (g[2*i] << 4) | (g[2*i+1] & 0x0F);
+        }
+        temp[40] = (g[80] << 4);
+        writer.write41(temp);
     }
-    // Das allerletzte Element (Index 80) kommt ins 41. Byte
-    temp[40] = (g[80] << 4);
-    
-    out.write(temp, 41);
-}
 
 }
 
+/*
+ * CONSTRUCTOR
+ * Berechnet einmalig die Box-Zugehörigkeit für jede Zelle (0-80),
+ * um Rechenzeit während des Lösens zu sparen.
+ */
 Sudoku_Solver::Sudoku_Solver() {
     for (int i = 0; i < 81; ++i) {
         box_indices[i] = (i / 27) * 3 + ((i % 9) / 3);
@@ -46,10 +58,20 @@ void Sudoku_Solver::init() {
     std::cout << "INIT: " << canonical_vector.size() << " Start-Baender geladen." << std::endl;
 }
 
+/*
+ * METHODE: generateAndSave
+ * ------------------------------------------------------------------
+ * Hauptschleife des Programms.
+ * Nutzt OpenMP (#pragma omp parallel for), um die 416 Bänder
+ * parallel auf alle CPU-Kerne zu verteilen.
+ * Jeder Thread bearbeitet 1 Band
+ */
 void Sudoku_Solver::generateAndSave() {
     long long global_total = 0;
 
-    // Parallelize over the 416 canonical first bands.
+    // Dynamische Verteilung (schedule dynamic), da Bänder extrem unterschiedlich
+    // viel Arbeit verursachen (Band 0 ist schnell, Band 5 dauert ewig).
+    // i kann angepasst werden für testing zb i=342 um die Testdaten in generate and Save zu generieren
     #pragma omp parallel for schedule(dynamic) reduction(+:global_total)
     for (int i = 0; i < static_cast<int>(canonical_vector.size()); ++i) {
         const Band& B1 = canonical_vector[i];
@@ -58,12 +80,16 @@ void Sudoku_Solver::generateAndSave() {
         ss << "solutions_band_" << i << ".bin"; 
         std::string filename = ss.str();
 
-        std::ofstream outfile(filename, std::ios::binary);
-        if (!outfile) continue; // Fehlerbehandlung
+        // 1. Create stream first
+        std::ofstream outfile;
+        
+        // 2. Initialize Writer (allocates buffer)
+        // Note: Writer destructor flushes automatically
+        Writer writer(outfile);
 
-        // Buffer für HDD Performance
-        std::vector<char> buffer(1024 * 1024);
-        outfile.rdbuf()->pubsetbuf(buffer.data(), buffer.size());
+        // 3. Open file
+        outfile.open(filename, std::ios::binary);
+        if (!outfile) continue;
 
         // Grid initialisieren
         Grid grid;
@@ -90,7 +116,7 @@ void Sudoku_Solver::generateAndSave() {
         }
         // Starte Solver bei Index 27 (Anfang Zeile 3)
         // Übergebe Constraints per Pointer*
-        long long local_count = solve(grid, 27, i, rows, cols, boxes, outfile);
+        long long local_count = solve(grid, 27, i, rows, cols, boxes, writer);
         
         global_total += local_count;
         
@@ -126,19 +152,34 @@ void Sudoku_Solver::generateAndSave() {
         out[18 + r] = g[r*9 + col_start + 2]; 
     }
 }
-
+//CPU instruktionen 
 #define LSB(x) ((x) & -(x)) // Least Significant Bit
 #define COUNT_BITS(x) __builtin_popcount(x)
 #define GET_INDEX(x) __builtin_ctz(x)
 
-//Backtracking Solver
-long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* rows, uint16_t* cols, uint16_t* boxes, std::ofstream& outfile) const {
+/*
+ * METHODE: solve
+ * ------------------------------------------------------------------
+ * Berechnet "candidates" (mögliche Zahlen) durch Bit-Operationen.
+ * Iteriert NUR über gültige Kandidaten mittels LSB-Extraktion.
+ *
+ * Constraints:
+ *  -ID vom Band 1 muss kleiner gleich ID vom allen Stacks und Bands sein
+ *  -Col 0 Optimierung row 3,4,5 müssen wachsen
+ *  -Col 0 Optimierung row 6,7,8 müssen wachsen
+ * Parameter:
+ * - cellIdx: Aktuelle Zelle (startet bei 27)
+ * - band1Idx: ID des festen ersten Bandes (für Optimierungen)
+ * - rows, cols, boxes: Bitmasken der belegten Zahlen
+ *
+ */
+long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* rows, uint16_t* cols, uint16_t* boxes, Writer& writer) const {
     
     // --- Pruning nach Band 2 ---
     if (cellIdx == 54) {
         Band b2;
         extractBand(g, 1, b2);
-        // Da wir sortiert haben: ID < ID bedeutet Band < Band.
+        // Da wir sortiert haben: ID 2 < ID 1 bedeutet Band 2 < Band 1 bzw Grid kann mit Band 1 oben nicht minimal sein
         if(getBandID(b2) < band1Idx) return 0; 
     }
 
@@ -152,15 +193,16 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
         int id_b2=getBandID(b2);
         int id_b3=getBandID(b3);
         // Pruning Band 3 
-        if (b3 < b2 )  return 0;
+        if(id_b3 < band1Idx )  return 0;
+        if(compareBands(b2,b3)==1) return 0;
        
 
-        // Transposition Check 
+        // Transposition Check wenn s1/s2/s3<band1Idx dann kann grid nicht minimal sein
         Band s;
         // Stack 1
         extractStack(g, 0, s);
         int id_s1 = getBandID(s);
-        if (id_s1 < band1Idx) return 0; // Transponiert < Original -> weg damit
+        if (id_s1 < band1Idx) return 0; // Transponiert < Original 
 
         // Stack 2
         extractStack(g, 1, s);
@@ -171,24 +213,17 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
         int id_s3 = getBandID(s);
         if (id_s3 < band1Idx) return 0;
 
-        if(band1Idx==id_b2 || band1Idx==id_b3 || band1Idx==id_s1 || band1Idx==id_s2 || band1Idx==id_s3) {
-           if (checkIsMinimal(g,band1Idx,id_b2,id_b3,id_s1,id_s2,id_s3)) {
-            writePacked(outfile, g);
-            return 1; 
-          }
-        }
-        else{
-            if(checkIsMinimalPartial(g)){
-            writePacked(outfile, g);
-            return 1;   
-            }
-        }
+        if (checkIsMinimal(g,band1Idx,id_b2,id_b3,id_s1,id_s2,id_s3)) {
+         writePacked(writer, g);
+         return 1; 
+        } 
     }
 
     int r = cellIdx / 9;
     int c = cellIdx % 9;
     int b = box_indices[cellIdx];
 
+    //Bit Operationen stat Backtracking für bessere Laufzeit.
     uint16_t constraints = rows[r] | cols[c] | boxes[b];
     uint16_t candidates = (~constraints) & 0x1FF;
 
@@ -212,7 +247,7 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
         g[cellIdx] = val + 1;
         rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit;
 
-        count += solve(g, cellIdx + 1, band1Idx, rows, cols, boxes, outfile);
+        count += solve(g, cellIdx + 1, band1Idx, rows, cols, boxes, writer);
 
         rows[r] &= ~bit; cols[c] &= ~bit; boxes[b] &= ~bit;
     }
@@ -235,14 +270,19 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
 //-1 wenn a<b
 //0 wenn a=b
 //1 wenn a>b
- int Sudoku_Solver::compareGrids(const Grid& a, const Grid& b) const {
-    uint8_t map[10]; 
-   for (int i = 0; i < 9; ++i) {
-        map[a[i]] = i + 1;
+int Sudoku_Solver::compareGrids(const Grid& a, const Grid& b) const {
+    uint8_t map[9];
+
+    // Initialisierung basierend auf der ersten Zeile von 'a'
+    for (int i = 0; i < 9; ++i) {
+        // a[i] enthält Werte 1-9. Wir müssen 1 abziehen für Index 0-8.
+        map[a[i] - 1] = i + 1;
     }
    
     for (int i = 9; i < 81; ++i) {
-       uint8_t val_relabeled = map[a[i]];
+        // Zugriff auf Map: Auch hier 1 vom Wert abziehen
+        uint8_t val_relabeled = map[a[i] - 1];
+        
         if (val_relabeled < b[i]) return -1;
         if (val_relabeled > b[i]) return 1;
     }
@@ -260,14 +300,20 @@ long long Sudoku_Solver::solve(Grid& g, int cellIdx, int band1Idx, uint16_t* row
 }
 //Relabeled ein Band auf die Standard Form
 Band Sudoku_Solver::relabelBand(const Band& input) const {
-    std::array<uint8_t, 10> map = {0};
+    std::array<uint8_t, 9> map; // Größe 9, uninitialisiert für Speed
     Band output;
-    for(int i=0; i<9; ++i) {
-    map[input[i]] = i + 1;
-    output[i]=i+1;
+
+    // Erste Zeile (0-8) definiert das Mapping
+    for(int i = 0; i < 9; ++i) {
+        map[input[i] - 1] = i + 1; // Index: Wert - 1
+        output[i] = i + 1;         // Die erste Zeile ist im Output immer 1..9
     }
 
-    for(int i=9; i<27; ++i) output[i] = map[input[i]];
+    // Rest des Bandes (Zeilen 1 und 2) relabeln
+    for(int i = 9; i < 27; ++i) {
+        output[i] = map[input[i] - 1]; // Index: Wert - 1
+    }
+    
     return output;
 }
 
@@ -277,201 +323,212 @@ Band Sudoku_Solver::relabelBand(const Band& input) const {
     // Lookup
     auto it = raw_to_id_map.find(rb);
     if (it != raw_to_id_map.end()) return it->second;
+    throw std::invalid_argument( "Band could not be found in raw map" );
     return 9999; // Fallback, sollte nicht passieren bei vollständigen Bändern
 }
 
-//Vergleicht 2 Bands oder Stacks erst per Index danach lexikographisch wenn gleicher Index
+//Vergleicht 2 Bands oder Stacks lexikographisch
 //-1 wenn a<b
 //0 wenn a=b
 //1 wenn a>b
 int Sudoku_Solver::compareBands(const Band& a,const Band& b) const{
-
-   if(getBandID(a)<getBandID(b)) return -1;
-   
-   if(getBandID(a)>getBandID(b)) return 1;
-   
     //Vergleicht 2 Grids Lexikographisch    
-    Band relabeled_a=relabelBand(a);
-    Band relabeled_b=relabelBand(b);
-
-    for (int i = 9; i < 27; ++i) {
-        if (relabeled_a[i] < relabeled_b[i]) return -1;
-        if (relabeled_a[i] > relabeled_b[i]) return 1;
+    for (int i = 0; i < 27; ++i) {
+        if (a[i] < b[i]) return -1;
+        if (a[i] > b[i]) return 1;
     }
     return 0;
 }
 
+/*
+ * METHODE: compareRelabeledTopBand
+ * ------------------------------------------------------------------
+ * Vergleicht ein transformiertes Top-Band mit dem Original (Base).
+ * Wichtig: Führt Relabeling durch.
+ * Return:
+ * 1: Candidate ist größer -> Pruning möglich
+ * -1: Candidate ist kleiner  -> Gitter ist nicht MinLex
+ * 0: Identisch -> Tiefere Prüfung nötig
+ */
+int Sudoku_Solver::compareRelabeledTopBand(const Band& candidateTop, const Band& baseTop) const {
+    uint8_t map[10] = {0}; // Maps raw values to 1..9
+    uint8_t next_symbol = 1;
 
-bool Sudoku_Solver::checkIsMinimal(const Grid& baseGrid, int id_b1, int id_b2, int id_b3, int id_s1, int id_s2, int id_s3) const {
-    Grid workGrid;
-    // workGrid muss nicht genullt werden, da wir es eh überschreiben
-    Grid permGrid;
+    for (int i = 0; i < 27; ++i) {
+        uint8_t val = candidateTop[i];
+        
+        if (map[val] == 0) {
+            map[val] = next_symbol++;
+        }
+        
+        uint8_t mapped_val = map[val];
+        
+        // Compare mit dem Base Band bzw. Band 1
+        if (mapped_val < baseTop[i]) return -1; 
+        if (mapped_val > baseTop[i]) return 1;  
+    }
+    
+    return 0; // Tie tiefere Check notwendig
+}
 
-    // Arrays für schnellen Zugriff in der Schleife
-    const int bandIDs[3] = { id_b1, id_b2, id_b3 };
+   /*
+ * METHODE: checkIsMinimal
+ * ------------------------------------------------------------------
+ * Prüft, ob `baseGrid` der kanonische Vertreter (MinLex) ist.
+ * Dazu werden alle relevanten Permutationen (Symmetrien) des Sudokus erzeugt
+ * und mit dem Original verglichen.
+ *
+ * Strategie "Fail-Fast" (Pruning):
+ * Statt das ganze permutierte Gitter zu bauen, wird zuerst NUR das neue 
+ * Top-Band (Reihen 0-2) betrachtet.
+ * - Ist das neue Top-Band kleiner als das Original -> return false (nicht minimal).
+ * - Ist es größer -> break (diese Permutation ist harmlos).
+ * - Ist es gleich (Tie) -> Erst dann Reihen 3-9 prüfen.
+ */
+   bool Sudoku_Solver::checkIsMinimal(const Grid& baseGrid, int id_b1, int id_b2, int id_b3, int id_s1, int id_s2, int id_s3) const {
+    Grid workGrid;       
+    Band topBandBuffer;  
+  
+    Band baseTopBand;
+    std::memcpy(baseTopBand.data(), baseGrid.data(), 27); 
+
+    const int bandIDs[3]  = { id_b1, id_b2, id_b3 };
     const int stackIDs[3] = { id_s1, id_s2, id_s3 };
 
-    // Phase 0: Original (nutzt bandIDs)
-    // Phase 1: Transponiert (nutzt stackIDs)
     for(int phase = 0; phase < 2; ++phase) {
         
-        // --- PRUNING PHASE 1 (Transposition) ---
         if (phase == 1) {
-            // Wenn alle Stacks größer sind als Band 1, kann die Transposition
-            // niemals lexikographisch kleiner sein (da Band 1 das Minimum ist).
-            // Wir überspringen die komplette Phase 1!
+            // Check um spiegelung an der Diagonalen/ Transposition zu sparen
+            //Wenn es einen Stack gibt mit id_s < id_b1 dann kann nicht minimal sein
             if (id_s1 > id_b1 && id_s2 > id_b1 && id_s3 > id_b1) continue;
-            
             transposeGrid(baseGrid, workGrid);
         } else {
-            // Phase 0: Kopie des Originals
             std::memcpy(workGrid.data(), baseGrid.data(), 81);
         }
 
-        // Pointer auf die aktuell relevanten IDs (Bänder oder Stacks)
         const int* currentIDs = (phase == 0) ? bandIDs : stackIDs;
 
-        // --- BAND PERMUTATION LOOP ---
+        // LOOP 1: Band Permutations
         for (int bp = 0; bp < 6; bp++) {
             const int* bandP = PERMS_3[bp];
 
-            // --- ID PRUNING ---
-            // Wir prüfen: Welches Band landet durch diese Permutation oben (Index 0)?
-            int new_top_idx = bandP[0];
-            int id_new_top  = currentIDs[new_top_idx];
-
-            // Wenn das neue obere Band eine größere ID hat als unser Referenz-Band 1,
-            // dann ist das Ergebnis garantiert lexikographisch größer. Skip!
-            if (id_new_top > id_b1) continue;
-
-            // --- ROW PERMUTATION LOOPS ---
-            for (int rp1 = 0; rp1 < 6; rp1++) {
-                
-                // Optimierung: Wenn das Band an Position 0 unser originales Band 1 ist (Identity),
-                // dann ist rp1 > 0 sinnlos, da Zeile 1 fixiert ist (1..9).
-                // Das gilt nur, wenn wir NICHT getauscht haben (also new_top_idx == 0).
-                // (Prüfung auf bp==0 reicht meistens, ist sicherer)
-                if (phase == 0 && bp == 0 && rp1 > 0) continue;
-
-                for (int rp2 = 0; rp2 < 6; rp2++) {
-                   // Gleiche Logik: Wenn wir im Original sind und nix tauschen, ist rp > 0 sinnlos,
-                   // da das Backtracking schon sortiert. Aber sicherheitshalber lassen wir es oft drin.
-                   if (phase == 0 && bp == 0 && rp2 > 0) continue; 
-
-                   for (int rp3 = 0; rp3 < 6; rp3++) {
-                    if (phase == 0 && bp == 0 && rp3 > 0) continue;
-
-                    const int* rowPerms[3] = { PERMS_3[rp1], PERMS_3[rp2], PERMS_3[rp3] };
-                    
-                    // --- STACK PERMUTATION LOOP ---
-                    for (int sp = 0; sp < 6; ++sp) {
-                        const int* stackP = PERMS_3[sp];
-                        
-                        // --- COL PERMUTATION LOOPS ---
-                        for (int cp1 = 0; cp1 < 6; cp1++) {
-                        for (int cp2 = 0; cp2 < 6; cp2++) {
-                        for (int cp3 = 0; cp3 < 6; cp3++) {
-                            
-                            // Identity-Check sparen (Vergleich mit sich selbst)
-                            if(phase==0 && bp==0 && rp1==0 && rp2==0 && rp3==0 && 
-                               sp==0 && cp1==0 && cp2==0 && cp3==0) continue;
-
-                            const int* colPerms[3] = { PERMS_3[cp1], PERMS_3[cp2], PERMS_3[cp3] };
-                            
-                            // Permutation anwenden
-                            // Da wir wissen, dass bandP[r/3] das Zielband bestimmt:
-                            for (int r = 0; r < 9; ++r) {
-                                int src_band = bandP[r / 3];
-                                int src_row_in_band = rowPerms[src_band][r % 3];
-                                int src_row = src_band * 3 + src_row_in_band; // Absolute Quell-Zeile
-                                
-                                int src_base = src_row * 9;
-                                int dst_base = r * 9;
-
-                                for (int s = 0; s < 3; ++s) {
-                                    int src_stack = stackP[s];
-                                    int s_base = src_base + src_stack * 3;
-                                    const int* cp = colPerms[src_stack];
-                                    
-                                    permGrid[dst_base + s*3 + 0] = workGrid[s_base + cp[0]];
-                                    permGrid[dst_base + s*3 + 1] = workGrid[s_base + cp[1]];
-                                    permGrid[dst_base + s*3 + 2] = workGrid[s_base + cp[2]];
-                                }
-                            } 
-                            
-                            if (compareGrids(permGrid, baseGrid) < 0) return false;
-                        }
-                        }
-                        }
-                    }
-                }
-            }
-            }
-        }
-    }
-    return true;
-}
-
-//Für Grids wo Band1<Band2<Band3 
-bool Sudoku_Solver::checkIsMinimalPartial(const Grid& baseGrid) const {
-    Grid permGrid;
-
-    // 1. Stack Permutationen (6 Iterationen)
-    // Wir müssen prüfen, ob Stack-Tausch ein kleineres Gitter erzeugt
-    // (außer wir erzwingen auch ID(S1) < ID(S2) < ID(S3), was aber schwierig ist).
-    for (int sp = 0; sp < 6; ++sp) {
-        const int* stackP = PERMS_3[sp];
-
-        // 2. Row Permutationen für Band 2 (6 Iterationen)
-        for (int rp2 = 0; rp2 < 6; rp2++) {
+            // Pruning: Wenn die ID des Bands echt größer ist, kann das Grid nicht minimaler werden
+            if (currentIDs[bandP[0]] > id_b1) continue;
             
-            // 3. Row Permutationen für Band 3 (6 Iterationen)
-            for (int rp3 = 0; rp3 < 6; rp3++) {
-                
-                // Array für Row-Perms zusammenbauen (Band 1 ist fix -> Index 0)
-                const int* rowPerms[3] = { PERMS_3[0], PERMS_3[rp2], PERMS_3[rp3] };
+            if (currentIDs[bandP[0]] < id_b1) return false;
 
-                // 4. Column Permutationen (6^3 = 216 Iterationen)
+            // Pointers to the 3 source bands in workGrid
+            const uint8_t* ptrs[3];
+            ptrs[0] = workGrid.data() + bandP[0] * 27; // This one moves to Top
+            ptrs[1] = workGrid.data() + bandP[1] * 27; // Moves to Middle
+            ptrs[2] = workGrid.data() + bandP[2] * 27; // Moves to Bottom
+
+            // Stack Permutations (Swapping columns widely)
+            for (int sp = 0; sp < 6; ++sp) {
+                const int* stackP = PERMS_3[sp];
+
+                // Column Permutations (Swapping columns locally)
                 for (int cp1 = 0; cp1 < 6; cp1++) {
                 for (int cp2 = 0; cp2 < 6; cp2++) {
                 for (int cp3 = 0; cp3 < 6; cp3++) {
-                    
-                    // Optimierung: Wenn wir GAR NICHTS tauschen (alles Identity),
-                    // vergleichen wir das Gitter mit sich selbst. Das können wir skippen.
-                    if (sp==0 && rp2==0 && rp3==0 && cp1==0 && cp2==0 && cp3==0) continue;
-
                     const int* colPerms[3] = { PERMS_3[cp1], PERMS_3[cp2], PERMS_3[cp3] };
 
-                    // Permutation anwenden
-                    // Da bp=0 (Kein Bandtausch), ist src_band = r/3
-                    for (int r = 0; r < 9; ++r) {
-                        int band = r / 3;
-                        int src_row_in_band = rowPerms[band][r % 3];
-                        int src_row = band * 3 + src_row_in_band;
-                        
-                        int src_base = src_row * 9;
-                        int dst_base = r * 9;
+                    // Reihen Perm für das Top Band
+                    for (int rp_top = 0; rp_top < 6; rp_top++) {
+                        const int* rowP_top = PERMS_3[rp_top];
 
-                        for (int s = 0; s < 3; ++s) {
-                            int src_stack = stackP[s]; // Stack-Tausch
-                            int s_base = src_base + src_stack * 3;
-                            const int* cp = colPerms[src_stack]; // Spalten-Tausch des Quell-Stacks
-                            
-                            permGrid[dst_base + s*3 + 0] = baseGrid[s_base + cp[0]];
-                            permGrid[dst_base + s*3 + 1] = baseGrid[s_base + cp[1]];
-                            permGrid[dst_base + s*3 + 2] = baseGrid[s_base + cp[2]];
+                        // Baue nur das Top Band auf
+                        for (int r = 0; r < 3; ++r) {
+                            int src_r = rowP_top[r];
+                            const uint8_t* src_row_ptr = ptrs[0] + src_r * 9; 
+                            uint8_t* dst_row_ptr = topBandBuffer.data() + r * 9;
+
+                            for (int s = 0; s < 3; ++s) {
+                                int src_s = stackP[s]; 
+                                const int* cp = colPerms[src_s];
+                                const uint8_t* src_stack_ptr = src_row_ptr + src_s * 3;
+
+                                dst_row_ptr[s*3 + 0] = src_stack_ptr[cp[0]];
+                                dst_row_ptr[s*3 + 1] = src_stack_ptr[cp[1]];
+                                dst_row_ptr[s*3 + 2] = src_stack_ptr[cp[2]];
+                            }
                         }
-                    }
 
-                    if (compareGrids(permGrid, baseGrid) < 0) return false;
-                }
-                }
-                }
+                        //  CHECK TOP BAND (Optimierung um nicht gleich ein ganzes Grid aufzubauen)
+                        int cmp = compareRelabeledTopBand(topBandBuffer, baseTopBand);
+
+                        if (cmp == 1) continue;      // Prune: Wenn das grid echt größer ist
+                        if (cmp == -1) return false; // Wenn kleiner baseGrid kann nicht minimal sind
+                        
+                        //Wenn cmp==0 Ganzes Grid checken bzw wenn erstes Band identisch
+                        // Relabeln
+                        uint8_t map[10] = {0};
+                        uint8_t next = 1;
+                        for(uint8_t val : topBandBuffer) {
+                            if(map[val] == 0) map[val] = next++;
+                        }
+
+                        // LOOP 5 & 6: Row Permutations for Middle and Bottom Bands
+                        for (int rp_mid = 0; rp_mid < 6; rp_mid++) {
+                        for (int rp_bot = 0; rp_bot < 6; rp_bot++) {
+                            
+                            // Identity Check man muss kein nicht permutiertes Grid prüfen
+                            if (phase == 0 && bp == 0 && sp == 0 && 
+                                cp1 == 0 && cp2 == 0 && cp3 == 0 &&
+                                rp_top == 0 && rp_mid == 0 && rp_bot == 0) continue;
+
+                            const int* rowP_mid = PERMS_3[rp_mid];
+                            const int* rowP_bot = PERMS_3[rp_bot];
+                            
+                            const uint8_t* src_ptrs_mid_bot[2] = { ptrs[1], ptrs[2] };
+                            const int* row_perms[2] = { rowP_mid, rowP_bot };
+
+                            bool branch_is_larger = false;
+
+                            // Check Middle (Band 2) then Bottom (Band 3)
+                            for(int band_i = 0; band_i < 2; ++band_i) {
+                                for(int r = 0; r < 3; ++r) {
+                                    // Calculate Source Row
+                                    int src_r = row_perms[band_i][r];
+                                    const uint8_t* src_row = src_ptrs_mid_bot[band_i] + src_r * 9;
+                                    
+                                    
+                                    // Offset: 27 (Top is done) + band_i*27 + r*9
+                                    const uint8_t* base_row = baseGrid.data() + 27 + band_i*27 + r*9;
+
+                                    for(int s=0; s<3; ++s) {
+                                        int src_s = stackP[s];
+                                        const int* cp = colPerms[src_s];
+                                        const uint8_t* src_stack = src_row + src_s * 3;
+
+                                        for(int k=0; k<3; ++k) {
+                                            uint8_t raw_val = src_stack[cp[k]];
+                                            
+                                            // Relabel mit der map vom Top Band
+                                            uint8_t mapped = map[raw_val];
+                                            if (mapped == 0) { 
+                                                mapped = next++;
+                                                map[raw_val] = mapped;
+                                            }
+
+                                            uint8_t base_val = base_row[s*3 + k];
+                                            
+                                            if (mapped < base_val) return false; // kleinere wurde gefunden
+                                            if (mapped > base_val) {
+                                                branch_is_larger = true;
+                                                goto next_perm; // Break inner loop
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            next_perm:
+                            if (branch_is_larger) continue;
+                        }}
+                    }
+                }}}
             }
         }
     }
-    return true;
+    return true; //Grid is MinLex verter seiner Klasse
 }
-
-
-

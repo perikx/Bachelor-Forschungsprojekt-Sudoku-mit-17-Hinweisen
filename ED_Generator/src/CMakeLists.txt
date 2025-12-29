@@ -36,18 +36,18 @@ set_target_properties(Sudoku_Generator PROPERTIES
 enable_testing() # Aktiviert CTest Funktionalität
 
 add_executable(run_tests
-    "${SRC_DIR}/tests/Test_Sudoku_Solver.cpp" # Deine Test-Datei
+    "${SRC_DIR}/tests/Test_Sudoku_Solver.cpp" # Test-Datei
     "${SRC_DIR}/First_Band_Generator.cpp"     # Abhängigkeit 1
-    "${SRC_DIR}/Sudoku_Solver.cpp"            # Abhängigkeit 2 (wichtig!)
+    "${SRC_DIR}/Sudoku_Solver.cpp"            # Abhängigkeit 2 
 )
 
 # Damit der Test die Header (z.B. "Sudoku_Solver.hpp") im Hauptordner findet:
 target_include_directories(run_tests PRIVATE "${SRC_DIR}")
 
-# OpenMP auch für Tests linken (da deine Klassen omp.h nutzen)
+# OpenMP auch für Tests linken
 if(OpenMP_CXX_FOUND)
     target_link_libraries(run_tests PRIVATE OpenMP::OpenMP_CXX)
 endif()
 
-# Registriert den Test, damit du später einfach 'ctest' tippen kannst
+# Registriert den Test
 add_test(NAME AllUnitTests COMMAND run_tests)

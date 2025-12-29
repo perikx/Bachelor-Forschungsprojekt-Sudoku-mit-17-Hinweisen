@@ -5,7 +5,6 @@
 #include "First_Band_Generator.hpp"
 
 int main() {
-    // Optimierung: I/O Synchronisation ausschalten für minimalen Overhead
     std::cin.tie(NULL);
 
     std::cout << "=== Sudoku ED Enumeration ===" << std::endl;
