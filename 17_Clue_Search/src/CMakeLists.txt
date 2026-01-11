@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.10)
+project(17_Clue_Searcher)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+find_package(OpenMP REQUIRED)
+
+
+include_directories(
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../ED_Generator/src
+)
+
+# Define source files
+set(SOURCES
+    main.cpp
+    Unavoidables_In_Band.cpp
+    17_Clue_Searcher.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../ED_Generator/src/First_Band_Generator.cpp
+)
+
+# Create Executable
+add_executable(17_Clue_Searcher ${SOURCES})
+
+# Link OpenMP
+target_link_libraries(17_Clue_Searcher PRIVATE OpenMP::OpenMP_CXX)
+
+if(MSVC)
+    target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot)
+else()
+    target_compile_options(17_Clue_Searcher PRIVATE -O3 -march=native -funroll-loops)
+endif()
