@@ -1,33 +1,83 @@
-# Bachelor-Forschungsprojekt: Sudoku mit 17 Hinweisen
+# Sudoku Grid Generator (Essentially Different Grids)
 
-Dieses Repository beinhaltet die Implementierung und Forschungsergebnisse zur Generierung und Analyse von Sudoku-Gittern mit der minimalen Anzahl von 17 Hinweisen.
+Dieses Repository enthält die Implementierung eines C++ Generators zur Erzeugung aller wesentlich verschiedenen (essentially different) Sudoku-Lösungsgitter. Das Programm dient als Grundlage für die Analyse von Sudokus mit der minimalen Anzahl von 17 Hinweisen.
 
-## 📁 Projektstruktur
+## Funktionsweise
 
-Das Projekt ist in zwei Hauptbereiche unterteilt:
+Der Algorithmus verwendet ein Backtracking-Verfahren kombiniert mit Methoden der Symmetrie-Reduktion, um den Suchraum von $6,67 \times 10^{21}$ auf die Menge der wesentlich verschiedenen Gitter (ca. 5,47 Milliarden) zu reduzieren.
 
-1.  **C++ Implementierung (Main)**: Der Hauptteil der Arbeit zur Berechnung der 9x9 Sudokus (WIP).
-2.  **Prototyp (Python)**: Ein `4x4` Sudoku-Generator zum Testen der Logik für "Essentially Different" (ED) Grids.
-3.  **Virtual Catalog Wrapper**: Tools zur Interaktion mit externen Katalogen.
+### 1. Phase: Generierung der Start-Bänder
+Der Algorithmus beginnt nicht mit einem leeren Gitter, sondern nutzt 416 vorberechnete, kanonische "First Bands" (Zeilen 1-3). Diese repräsentieren alle möglichen Startkonfigurationen unter Berücksichtigung der Sudoku-Symmetriegruppe.
 
-## 🚀 Nutzung des Prototyps & Wrappers
+### 2. Phase: Vervollständigung und Filterung
+Basierend auf den Start-Bändern werden vollständige Gitter generiert. Vor der Speicherung durchläuft jedes gefundene Gitter einen Minimality-Check, um Isomorphien auszuschließen. Dieser Check erfolgt in zwei Stufen:
 
-Der Prototyp dient dazu, unsere Vorgehensweise bei der Erzeugung von ED-Grids zu validieren. Zusätzlich wird ein Wrapper für die `Virtual-catalog-DLL` bereitgestellt.
+* **Strict Mode (ID-basiert):**
+    Sofern die IDs aller Bänder und Stacks im Gitter strikt größer sind als die ID des ersten Bandes, ist das Gitter per Definition minimal bezüglich Transposition und Band-Tausch. Es werden lediglich interne Zeilen- und Spaltenpermutationen geprüft. Dies ist der rechentechnisch günstige Regelfall.
 
-### Voraussetzungen
-Folgende DLLs müssen im Verzeichnis vorhanden sein (siehe `Virtual-catalog-DLL`):
-* `skbvcminlex.dll`
-* `skbminlex.dll`
-* `skgminlex.dll`
-* `skbgridmin.dll`
+* **Symmetry Mode (Vollständiger Check):**
+    Falls eine Band- oder Stack-ID identisch zur ID des ersten Bandes ist, wird ein vollständiger Isomorphie-Test durchgeführt (inklusive Transposition). Ein dynamisches Pruning bricht die Überprüfung ab, sobald eine Permutation ein lexikographisch größeres Gitter erzeugt.
 
-### Ausführung (Python Wrapper)
+### 3. Datenspeicherung (Bit-Packing)
+Zur Reduktion des Speicherbedarfs und der I/O-Last werden die Gitter komprimiert gespeichert. Zwei Sudoku-Ziffern (4 Bit) werden in einem Byte zusammengefasst. Die Dateigröße pro Gitter beträgt 41 Bytes.
 
-Die ED-Sudokus können über das Skript `run.py` generiert werden oder direkt über die Konsole:
+## Kompilierung und Ausführung
 
-```bash
-# Generiert alle ED-Sudokus in einem Band-Bereich
-sktvcat -c0 -v0-[ANFANG] -v1-[ENDE] -v2-1
+Das Projekt benötigt einen C++ Compiler mit C++17 Unterstützung sowie CMake.
 
-# Beispiel (Indizes 0 bis 415):
-sktvcat -c0 -v0-0 -v1-415
+**Build-Prozess:**
+
+1.  Verzeichnis erstellen:
+    ```bash
+    mkdir build
+    cd build
+    ```
+
+2.  Konfiguration (Release-Modus empfohlen):
+    ```bash
+    cmake -DCMAKE_BUILD_TYPE=Release ..
+    ```
+
+3.  Kompilieren:
+    ```bash
+    cmake --build .
+    ```
+
+4.  Ausführen:
+    ```bash
+    Sudoku_Generator.exe
+    ```
+
+## Datenformat
+
+Die Ausgabe erfolgt in Binärdateien (`solutions_band_X.bin`).
+
+**Spezifikation (41 Bytes):**
+* **Byte 0-39:** Jedes Byte enthält zwei Ziffern.
+    * Bits 4-7 (High Nibble): Ziffer an Index `2*i`
+    * Bits 0-3 (Low Nibble): Ziffer an Index `2*i + 1`
+* **Byte 40:** Enthält die letzte Ziffer (Index 80) im High Nibble.
+
+**Code-Beispiel zum Einlesen:**
+
+```cpp
+#include <fstream>
+#include <vector>
+#include <cstdint>
+
+bool readPacked(std::ifstream& in, std::vector<uint8_t>& grid) {
+    grid.resize(81);
+    char buffer[41];
+
+    if (!in.read(buffer, 41)) return false;
+
+    for(int i = 0; i < 40; ++i) {
+        uint8_t b = static_cast<uint8_t>(buffer[i]);
+        grid[2*i]     = (b >> 4) & 0x0F;
+        grid[2*i+1]   = b & 0x0F;
+    }
+    grid[80] = (static_cast<uint8_t>(buffer[40]) >> 4) & 0x0F;
+
+    return true;
+}
+```

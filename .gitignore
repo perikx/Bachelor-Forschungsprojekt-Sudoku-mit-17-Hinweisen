@@ -1,6 +1,20 @@
 # Prerequisites
 *.d
 
+#IDEA folder
+.idea/
+
+external/
+
+ED_Generator/ED_Generator
+
+src/*
+
+#VS-code
+.vscode/
+
+build/
+
 # Compiled Object files
 *.slo
 *.lo
@@ -39,8 +53,3 @@
 
 # debug information files
 *.dwo
-cmake-build-debug/
-build/
-.idea/
-checkpoint.txt
-found_puzzles.txt

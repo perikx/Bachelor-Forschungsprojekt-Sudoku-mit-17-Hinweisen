@@ -7,17 +7,28 @@ on:
     branches: [ "main" ]
 
 jobs:
-  build:
-
+  build-and-test:
     runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v4
-    - name: configure
-      run: ./configure
-    - name: make
-      run: make
-    - name: make check
-      run: make check
-    - name: make distcheck
-      run: make distcheck
+
+    # 1. Abhängigkeiten installieren (OpenMP und Build-Tools)
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake build-essential libomp-dev
+
+    # 2. CMake Konfiguration
+    - name: Configure CMake
+      run: cmake -S ED_Generator/src -B build -DCMAKE_BUILD_TYPE=Release
+
+    # 3. Bauen des Test-Targets (run_tests)
+    - name: Build Tests
+      run: cmake --build build --config Release --target run_tests
+
+    # 4. Tests ausführen (mit ctest)
+    - name: Run Tests
+      run: |
+        cd build
+        ctest --output-on-failure
