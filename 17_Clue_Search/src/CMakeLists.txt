@@ -17,6 +17,7 @@ set(SOURCES
     main.cpp
     Unavoidables_In_Band.cpp
     17_Clue_Searcher.cpp
+    Uavsets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../ED_Generator/src/First_Band_Generator.cpp
 )
 
@@ -29,5 +30,15 @@ target_link_libraries(17_Clue_Searcher PRIVATE OpenMP::OpenMP_CXX)
 if(MSVC)
     target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot)
 else()
-    target_compile_options(17_Clue_Searcher PRIVATE -O3 -march=native -funroll-loops)
+    target_compile_options(17_Clue_Searcher PRIVATE -fopenmp -O3 -march=native -funroll-loops)
+endif()
+
+#Für solver
+add_executable(solver solver.cpp)
+
+# Optimize
+if(MSVC)
+    target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX2)
+else()
+    target_compile_options(solver PRIVATE -O3 -march=native)
 endif()

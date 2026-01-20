@@ -25,10 +25,8 @@ class Unavoidables_In_Band{
 
     // Recursive helper for solve_mhs
     void mhs_backtrack(const std::vector<uint32_t>& uas, uint32_t current_clues, int count, int& min_count) const;
-    Band relabel(const Band &input) const;
 
     public:
     Unavoidables_In_Band();
-    
     void init(std::unordered_map<Band, int, BandHash>& raw_to_id_map,std::array<int, 416>& canonical_clues);
 };
