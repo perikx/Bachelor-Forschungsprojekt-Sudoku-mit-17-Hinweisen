@@ -1,138 +1,121 @@
 #include "Unavoidables_In_Band.hpp"
 #include <algorithm>
-#include <numeric>
 #include <vector>
 #include <array>
 #include <cstring> 
 #include <iostream>
-#include <bit>
+#include <bitset>
 
-#ifndef __cpp_lib_bitops
-    #if defined(_MSC_VER)
-        #include <intrin.h>
-        #define POPCOUNT(x) __popcnt(x)
-        inline int CTZ(uint32_t x) { unsigned long r; _BitScanForward(&r, x); return r; }
-    #else
-        #define POPCOUNT(x) __builtin_popcount(x)
-        #define CTZ(x) __builtin_ctz(x)
-    #endif
-#else
-    #define POPCOUNT(x) std::popcount(x)
-    #define CTZ(x) std::countr_zero(x)
-#endif
 
 Unavoidables_In_Band::Unavoidables_In_Band() {};
 
-void Unavoidables_In_Band::init(std::unordered_map<Band, int, BandHash> &raw_to_id_map, std::array<int, 416> &canonical_clues) {
+void Unavoidables_In_Band::init(std::unordered_map<Band, int, BandHash> &raw_to_id_map, 
+                                std::array<int, 416> &canonical_clues, 
+                                std::array<std::vector<UnavoidableSet>, 416>& minirow_uas) 
+{
     std::vector<Band> canon_bands;
     
-    // Generate the 416 MinLex bands
     band_generator.generateAndPopulate(raw_to_id_map, canon_bands);
-    
-    std::cout << "Starting Analysis of " << canon_bands.size() << " Minlex Bands." << std::endl;
 
-    // Parallel processing to speed up the pre-calculation
+    std::cout << "Pre-calculating UAs and MinCLues for 416 Bands..." << std::endl;
+    
     #pragma omp parallel for schedule(dynamic)
-    for (int i = 0; i < (int)canon_bands.size(); i++) {
-        // 1. Get Unavoidable Sets for this band
-        auto uas = get_Unavoidables(canon_bands[i]);
-
-        // 2. Solve MHS to find minimum clues required
-        int minClues = solve_mhs(uas, 0, 0);
+    for (int id = 0; id < 416; ++id) {
+        const Band& b = canon_bands[id];
         
-        // 3. Store the result
-        canonical_clues[i] = minClues;
+        std::vector<UnavoidableSet> current_uas;
+        get_Unavoidables(b, current_uas);
+
+        // B. Store them in the lookup table
+        minirow_uas[id] = current_uas;
+
+        // C. Calculate Minimum Clues (MCB) for this band
+        canonical_clues[id] = solve_mhs(current_uas);
+
         
-        
-        #pragma omp critical 
-        {
-             //std::cout << "Band " << i << " (" << uas.size() << " sets) -> MinClues: " << minClues << std::endl;
-        }
-       
-    }
-}
-
-std::vector<uint32_t> Unavoidables_In_Band::get_Unavoidables(const Band &b) const {
-    uint8_t temp_grid[81] = {0};
-    std::memcpy(temp_grid, b.data(), 27);
-
-   
-    std::vector<UnavoidableSet> found_sets;
-    FindUnavoidableSetsUsingOneBand(temp_grid, found_sets, false);
-
-    
-    std::vector<uint32_t> band_uas;
-    band_uas.reserve(found_sets.size());
-
-    for (const auto& set : found_sets) {
-        uint32_t mask = 0;
-        
-        for (int i = 0; i < 27; ++i) {
-            if (set.HasClue(i)) {
-                mask |= (1U << i);
+        minirow_uas[id].erase(
+        std::remove_if(minirow_uas[id].begin(), minirow_uas[id].end(), 
+            [](const UnavoidableSet& ua) {
+                return ua.size() > 6; 
             }
-        }
-        
-        if (mask != 0) {
-            band_uas.push_back(mask);
-        }
+        ),
+        minirow_uas[id].end()
+    );
+    
+   
     }
-
-    // Clean up
-    std::sort(band_uas.begin(), band_uas.end());
-    auto last = std::unique(band_uas.begin(), band_uas.end());
-    band_uas.erase(last, band_uas.end());
-
-    return band_uas;
+    std::cout << "Band initialization complete." << std::endl;
 }
 
+void Unavoidables_In_Band::get_Unavoidables(const Band &b, std::vector<UnavoidableSet>& uas) const {
+    uas.clear();
 
-int Unavoidables_In_Band::solve_mhs(const std::vector<uint32_t>& uas, int current_k, uint32_t hit_mask) const {
-    int min_clues = 27; // Upper bound 
-    mhs_backtrack(uas, 0, 0, min_clues);
+    uint8_t temp_grid[81] = {0};
+    
+    for(int i = 0; i < 27; ++i) {
+        temp_grid[i] = b[i];
+    }
+
+    FindUnavoidableSetsUsingOneBand(temp_grid, uas, false);
+
+    if (!uas.empty()) {
+        std::sort(uas.begin(), uas.end());
+        auto last = std::unique(uas.begin(), uas.end());
+        uas.erase(last, uas.end());
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Hitting Set Solver
+// -----------------------------------------------------------------------------
+int Unavoidables_In_Band::solve_mhs(const std::vector<UnavoidableSet>& uas) const {
+    if (uas.empty()) return 0;
+
+    int min_clues = 27; // Max possible for a band
+    std::bitset<81> empty_clues; 
+
+    mhs_backtrack(uas, empty_clues, 0, min_clues);
     return min_clues;
 }
 
-void Unavoidables_In_Band::mhs_backtrack(const std::vector<uint32_t>& uas, uint32_t current_clues, int count, int& min_count) const {
+void Unavoidables_In_Band::mhs_backtrack(const std::vector<UnavoidableSet>& uas, 
+                                         std::bitset<81> current_clues, 
+                                         int count, 
+                                         int& min_count) const 
+{
     if (count >= min_count) return;
 
     int best_set_idx = -1;
-    int min_size = 33; 
+    size_t min_size = 99; 
 
     for (size_t i = 0; i < uas.size(); ++i) {
-      
-        if ((uas[i] & current_clues) == 0) {
-            
-            int sz = POPCOUNT(uas[i]);
-
+        if ((uas[i].mask & current_clues).none()) { // Intersection check
+            size_t sz = uas[i].mask.count();
             if (sz < min_size) {
                 min_size = sz;
                 best_set_idx = (int)i;
-              
                 if (min_size == 1) break; 
             }
         }
     }
 
+    // Base Case: All UAs hit
     if (best_set_idx == -1) {
         min_count = count;
         return;
     }
 
-
-    uint32_t set_mask = uas[best_set_idx];
+    // Recursive Step
+    const std::bitset<81>& target_ua = uas[best_set_idx].mask;
     
-    while (set_mask) {
-        
-        int bit = CTZ(set_mask);
-        uint32_t clue = (1U << bit);
-       
-        mhs_backtrack(uas, current_clues | clue, count + 1, min_count);
-        
-        
-        set_mask &= ~clue;
-        
-       
-        if (min_count <= count + 1) return;
+    // Iterate only 0-26 (Band indices)
+    for (int bit = 0; bit < 27; ++bit) {
+        if (target_ua.test(bit)) {
+            current_clues.set(bit);
+            mhs_backtrack(uas, current_clues, count + 1, min_count);
+            current_clues.reset(bit);
+            
+            if (min_count <= count + 1) return;
+        }
     }
 }

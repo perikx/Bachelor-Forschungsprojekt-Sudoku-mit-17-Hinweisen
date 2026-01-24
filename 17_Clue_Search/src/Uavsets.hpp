@@ -37,7 +37,7 @@ struct UnavPat
    
 
 struct UnavoidableSet {
-    std::bitset<128> mask; 
+    std::bitset<81> mask; 
     
     void AddClue(int index) {
         mask.set(index);
@@ -49,7 +49,7 @@ struct UnavoidableSet {
 
     // Comparison for std::sort and std::unique
     bool operator<(const UnavoidableSet& other) const {
-       for (int i = 127; i >= 0; --i) {
+       for (int i = 80; i >= 0; --i) {
             bool a = mask[i];
             bool b = other.mask[i];
             if (a != b) return b; // If b is 1 and a is 0, then a < b
