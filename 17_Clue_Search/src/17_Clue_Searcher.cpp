@@ -65,7 +65,7 @@ void Searcher::get_band_Uas(const Grid &grid, std::vector<UnavoidableSet> &uas)
     uas.clear();
 
     // -------------------------------------------------------
-    // 1. Process Horizontal Bands (Using BAND_OFFSETS)
+    // 1. Process Horizontal Bands
     // -------------------------------------------------------
     for (int b = 0; b < 3; ++b)
     {
@@ -94,7 +94,7 @@ void Searcher::get_band_Uas(const Grid &grid, std::vector<UnavoidableSet> &uas)
     }
 
     // -------------------------------------------------------
-    // 2. Process Vertical Stacks (Cols 0-2, 3-5, 6-8)
+    // 2. Process Vertical Stacks
     // -------------------------------------------------------
     for (int s = 0; s < 3; ++s)
     {
@@ -267,14 +267,9 @@ bool Searcher::mhs_backtrack(const std::vector<UnavoidableSet> &uas,
     int best_set_idx = -1;
     size_t min_size = 999;
     
-    // We store indices of ALL active sets to help with Move Ordering later.
-    // Using a static/thread_local vector prevents allocation overhead, 
-    // but a local vector is safer for recursion parallelization.
     std::vector<int> active_indices;
     active_indices.reserve(uas.size());
 
-    // GREEDY DISJOINT SET HEURISTIC (The "Clique" Bound)
-    // We calculate this on the fly while finding the branching candidate.
     int heuristic = 0;
     std::bitset<81> heuristic_mask = current_clues; 
 
@@ -313,13 +308,9 @@ bool Searcher::mhs_backtrack(const std::vector<UnavoidableSet> &uas,
     // 4. BRANCHING WITH MOVE ORDERING
     // ---------------------------------------------------------
     
-    // We branch on the cells of the SMALLEST unhit set (Min Branching Factor)
-    // Use the .cells vector for fast iteration (no bitset scanning)
     std::vector<int> candidates = uas[best_set_idx].cells;
 
     // HEURISTIC: SORT CANDIDATES
-    // Try cells that hit the MOST other active sets first.
-    // This maximizes the chance of exiting early with 'true'.
     if (candidates.size() > 1) {
         std::sort(candidates.begin(), candidates.end(), 
             [&](int cell_a, int cell_b) {
@@ -338,8 +329,6 @@ bool Searcher::mhs_backtrack(const std::vector<UnavoidableSet> &uas,
     for (int cell : candidates) {
         current_clues.set(cell);
 
-        // If child returns true, we found a valid 17-clue (or less) set.
-        // Bubble it up immediately!
         if (mhs_backtrack(uas, current_clues, count + 1)) {
             return true; 
         }
