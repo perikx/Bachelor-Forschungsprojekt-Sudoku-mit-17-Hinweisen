@@ -9,98 +9,10 @@ Searcher::Searcher() {}
 
 void Searcher::init()
 {
-    band_gen.init(raw_to_id_map, canonical_clues, minirow_uas);
+    band_gen.init(raw_to_id_map, canonical_clues,band_uas);
     // for(int i=0;i<canonical_clues.size();i++) std::cout<<"Band "<< i << "minClues"<< canonical_clues[i] <<std::endl;
 };
 
-
-// -------------------------------------------------------------------------
-// NEW: Helper to find connected components of UAs
-// -------------------------------------------------------------------------
-void get_components(const std::vector<UnavoidableSet>& uas, 
-                    std::vector<std::vector<UnavoidableSet>>& components) 
-{
-    int n = uas.size();
-    std::vector<int> parent(n);
-    std::iota(parent.begin(), parent.end(), 0);
-
-    // Union-Find find function
-    auto find_set = [&](int i) {
-        int root = i;
-        while (root != parent[root]) root = parent[root];
-        int curr = i;
-        while (curr != root) { int next = parent[curr]; parent[curr] = root; curr = next; }
-        return root;
-    };
-
-    // Union-Find union function
-    auto union_sets = [&](int i, int j) {
-        int root_i = find_set(i);
-        int root_j = find_set(j);
-        if (root_i != root_j) parent[root_i] = root_j;
-    };
-
-    // 1. Build adjacency based on shared cells
-    // Map cell_index -> list of UA indices that contain it
-    std::map<int, std::vector<int>> cell_to_uas;
-    for(int i=0; i<n; ++i) {
-        for(int k=0; k<81; ++k) {
-            if(uas[i].mask.test(k)) {
-                cell_to_uas[k].push_back(i);
-            }
-        }
-    }
-
-    // 2. Union UAs that share a cell
-    for(auto const& [cell, ua_indices] : cell_to_uas) {
-        for(size_t k = 1; k < ua_indices.size(); ++k) {
-            union_sets(ua_indices[0], ua_indices[k]);
-        }
-    }
-
-    // 3. Group by root
-    std::map<int, std::vector<UnavoidableSet>> groups;
-    for(int i=0; i<n; ++i) {
-        groups[find_set(i)].push_back(uas[i]);
-    }
-
-    for(auto& kv : groups) {
-        components.push_back(std::move(kv.second));
-    }
-}
-
-// -------------------------------------------------------------------------
-// NEW: Superset Pruning (The "Community" Optimization)
-// Removes any UA that completely contains another UA (it is redundant).
-// -------------------------------------------------------------------------
-void prune_supersets(std::vector<UnavoidableSet>& uas) {
-    if (uas.empty()) return;
-    
-    // Sort by size so we process small ones first
-    std::sort(uas.begin(), uas.end(), [](const UnavoidableSet& a, const UnavoidableSet& b){
-        return a.size() < b.size();
-    });
-
-    std::vector<UnavoidableSet> pruned;
-    pruned.reserve(uas.size());
-
-    for (const auto& candidate : uas) {
-        bool is_redundant = false;
-        // Check if 'candidate' is a superset of any existing 'keeper'
-        // Since we sorted by size, keepers are smaller or equal.
-        for (const auto& keeper : pruned) {
-            // Check if keeper is subset of candidate: (keeper & ~candidate) == 0
-            if ((keeper.mask & ~candidate.mask).none()) {
-                is_redundant = true;
-                break;
-            }
-        }
-        if (!is_redundant) {
-            pruned.push_back(candidate);
-        }
-    }
-    uas = std::move(pruned);
-}
 
 void Searcher::get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas)
 {
@@ -122,6 +34,12 @@ void Searcher::get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &u
         auto last = std::unique(uas.begin(), uas.end());
         uas.erase(last, uas.end());
     }
+
+    for (auto &ua : uas) {
+            if (ua.cells.empty()) {
+                ua.SyncCells();
+            }
+        }
 }
 
 // Spiegelt ein Grid an der diagonalen
@@ -142,96 +60,82 @@ void Searcher::transposeGrid(const Grid &g, Grid &out)
     }
 }
 
-void Searcher::get_Minirows_Uas(const int band_ids[3], const int stack_ids[3], std::vector<UnavoidableSet> &uas)
+void Searcher::get_band_Uas(const Grid &grid, std::vector<UnavoidableSet> &uas)
 {
     uas.clear();
 
-    // =========================================================
-    // 1. PROCESS BANDS (Horizontal)
-    // =========================================================
-    // Band 0: Rows 0-2 (Indices 0-26)   -> Offset +0
-    // Band 1: Rows 3-5 (Indices 27-53)  -> Offset +27
-    // Band 2: Rows 6-8 (Indices 54-80)  -> Offset +54
-
+    // -------------------------------------------------------
+    // 1. Process Horizontal Bands (Using BAND_OFFSETS)
+    // -------------------------------------------------------
     for (int b = 0; b < 3; ++b)
     {
-        int id = band_ids[b];
-        if (id < 0 || id >= 416)
-            continue; // Safety
+        Band band;
+        extractBand(grid, b, band);
 
-        const auto &lookup_sets = minirow_uas[id];
+        // Retrieve pre-calculated UAs (indices 0..26)
+        const std::vector<UnavoidableSet>& found_uas = getBand_uas(band);
 
-        if (b == 0)
+        // Use your global constant
+        int offset = BAND_OFFSETS[b]; 
+
+        for (const auto &ua : found_uas)
         {
-            // Band 0 is already at indices 0-26. Fast copy.
-            uas.insert(uas.end(), lookup_sets.begin(), lookup_sets.end());
-        }
-        else
-        {
-            // Band 1 & 2 need bit-shifting
-            int shift = b * 27;
-            for (const auto &ua : lookup_sets)
-            {
-                UnavoidableSet shifted_ua = ua;
-                shifted_ua.mask <<= shift; // std::bitset shift
-                uas.push_back(shifted_ua);
+            UnavoidableSet shifted_ua;
+            
+            shifted_ua.mask = ua.mask << offset;
+
+            shifted_ua.cells.reserve(ua.cells.size());
+            for (int cell_idx : ua.cells) {
+                shifted_ua.cells.push_back(cell_idx + offset);
             }
+
+            uas.push_back(shifted_ua);
         }
     }
 
-    // =========================================================
-    // 2. PROCESS STACKS (Vertical)
-    // =========================================================
-    // Stacks are technically "Transposed Bands".
-    // The lookup table stores them as if they were horizontal (Rows 0-2).
-    // We must map indices:
-    // Canonical Row (0-2) -> Grid Column in Stack (StackIdx*3 + r)
-    // Canonical Col (0-8) -> Grid Row (0-8)
-
+    // -------------------------------------------------------
+    // 2. Process Vertical Stacks (Cols 0-2, 3-5, 6-8)
+    // -------------------------------------------------------
     for (int s = 0; s < 3; ++s)
     {
-        int id = stack_ids[s];
-        if (id < 0 || id >= 416)
-            continue;
+        Band stack;
+        extractStack(grid, s, stack); // Extracts vertical cols into horizontal Band rows
 
-        const auto &lookup_sets = minirow_uas[id];
+        const std::vector<UnavoidableSet>& found_uas = getBand_uas(stack);
 
-        // Pre-calculate column base for this stack (0, 3, or 6)
-        int col_base = s * 3;
+        int col_start = s * 3;
 
-        for (const auto &ua : lookup_sets)
+        for (const auto &ua : found_uas)
         {
-            UnavoidableSet transformed_ua;
-            transformed_ua.mask.reset(); // Empty mask
+            UnavoidableSet vert_ua;
+            vert_ua.cells.reserve(ua.cells.size());
 
-            // Iterate through the bits set in the canonical (horizontal) UA
-            // Since canonical UAs are only in indices 0-26, we scan those.
-
-            // Optimization: traverse only set bits if possible,
-            // but for bitset<81>, iterating 0-26 is fast enough.
-            for (int k = 0; k < 27; ++k)
+            for (int k : ua.cells)
             {
-                if (ua.HasClue(k))
-                {
-                    // Decode Canonical Position
-                    int r_canon = k / 9; // 0..2
-                    int c_canon = k % 9; // 0..8
 
-                    // Map to Vertical Grid Position
-                    // Canonical Row becomes Column offset
-                    // Canonical Col becomes Grid Row
-                    int grid_row = c_canon;
-                    int grid_col = col_base + r_canon;
+                int b_row_idx = k / 9; // 0, 1, or 2 (Relative Column in Stack)
+                int b_col_idx = k % 9; // 0..8 (Row in Grid)
 
-                    int grid_idx = grid_row * 9 + grid_col;
-                    transformed_ua.AddClue(grid_idx);
-                }
+                // Transpose Logic
+                int grid_row = b_col_idx;             
+                int grid_col = col_start + b_row_idx; 
+
+                int grid_idx = grid_row * 9 + grid_col;
+
+                vert_ua.mask.set(grid_idx);
+                vert_ua.cells.push_back(grid_idx);
             }
-            uas.push_back(transformed_ua);
+
+            // Sort cells for consistent canonical processing later
+            std::sort(vert_ua.cells.begin(), vert_ua.cells.end());
+
+            uas.push_back(vert_ua);
         }
     }
 
-    // Cleanup logic
+    // -------------------------------------------------------
+    // 3. Sort and Deduplicate
+    // -------------------------------------------------------
     if (!uas.empty())
     {
         std::sort(uas.begin(), uas.end());
@@ -314,15 +218,11 @@ void Searcher::search()
                     continue;
                 }
 
-                std::vector<UnavoidableSet> minirows;
-                get_Minirows_Uas(b_id, s_id, minirows);
-
-                prune_supersets(minirows);
+                std::vector<UnavoidableSet> small_uas;
+                get_band_Uas(grid,small_uas);
 
 
-                int minirowClues = solve_mhs(minirows);
-
-                if (minirowClues > CLUE_LIMIT)
+                if (solve_mhs(small_uas))
                 {
                     count_pruned++;
                     continue;
@@ -344,92 +244,111 @@ void Searcher::search()
     std::cout << "Total pruned: " << total_pruned << std::endl;
 }
 
-int Searcher::solve_mhs(const std::vector<UnavoidableSet> &uas)
+// Wrapper: Returns TRUE if the grid SURVIVES (MHS <= 17)
+bool Searcher:: solve_mhs(const std::vector<UnavoidableSet> &uas)
 {
-    // Start with the upper bound (anything > 17 is a fail)
-    int min_clues = CLUE_LIMIT + 1; 
-    std::bitset<81> current_clues;  
-
-    // Sort UAs by size (smallest first). 
-    // Branching on small sets first makes the tree much shallower.
-    std::vector<UnavoidableSet> sorted_uas = uas;
-    std::sort(sorted_uas.begin(), sorted_uas.end(), 
-        [](const UnavoidableSet& a, const UnavoidableSet& b) {
-            return a.size() < b.size();
-        });
-
-    mhs_backtrack(sorted_uas, current_clues, 0, min_clues);
-    return min_clues;
+    std::bitset<81> current_clues;    
+    // Start the search.
+    return mhs_backtrack(uas, current_clues, 0);
 }
 
-// ---------------------------------------------------------
-// STANDARD BACKTRACKER (No complex IDs)
-// ---------------------------------------------------------
-void Searcher::mhs_backtrack(const std::vector<UnavoidableSet> &uas,
-                             std::bitset<81> current_clues,
-                             int count,
-                             int &min_count)
+bool Searcher::mhs_backtrack(const std::vector<UnavoidableSet> &uas,
+                                   std::bitset<81> current_clues,
+                                   int count)
 {
-    // 1. GLOBAL PRUNE
-    if (count >= min_count) return;
+    // ---------------------------------------------------------
+    // 1. HARD LIMIT (Prune immediately if > 17)
+    // ---------------------------------------------------------
+    if (count > CLUE_LIMIT) return false;
 
-    // 2. GREEDY DISJOINT LOWER BOUND
-    // If we have N sets that don't share ANY cells with each other,
-    // we strictly need at least N clues to hit them.
-    int heuristic = 0;
-    std::bitset<81> used_cells = current_clues; // Treat current clues as 'used'
-
-    for (const auto& ua : uas) {
-        // If set is not hit yet...
-        if ((ua.mask & current_clues).none()) {
-            // AND it doesn't overlap with other sets we counted for this heuristic...
-            if ((ua.mask & used_cells).none()) {
-                heuristic++;
-                used_cells |= ua.mask; // Mark these cells as consumed
-            }
-        }
-    }
-
-    // 3. APPLY LOWER BOUND
-    if (count + heuristic >= min_count) return;
-
-    // ---------------------------------------------------
-    // BRANCHING
-    // ---------------------------------------------------
+    // ---------------------------------------------------------
+    // 2. ANALYZE STATE & CALCULATE LOWER BOUND
+    // ---------------------------------------------------------
     int best_set_idx = -1;
     size_t min_size = 999;
+    
+    // We store indices of ALL active sets to help with Move Ordering later.
+    // Using a static/thread_local vector prevents allocation overhead, 
+    // but a local vector is safer for recursion parallelization.
+    std::vector<int> active_indices;
+    active_indices.reserve(uas.size());
 
-    // Pick the smallest unhit set to branch on
+    // GREEDY DISJOINT SET HEURISTIC (The "Clique" Bound)
+    // We calculate this on the fly while finding the branching candidate.
+    int heuristic = 0;
+    std::bitset<81> heuristic_mask = current_clues; 
+
     for (size_t i = 0; i < uas.size(); ++i) {
+        // If set is NOT hit...
         if ((uas[i].mask & current_clues).none()) {
+            active_indices.push_back(i);
+
+            // A. Find Smallest Set to Branch On
             size_t sz = uas[i].size();
             if (sz < min_size) {
                 min_size = sz;
                 best_set_idx = (int)i;
-                if (min_size == 1) break; // Optimization: Must pick this cell
+            }
+
+            // B. Update Lower Bound (Greedy Packing)
+            // If this set doesn't overlap with heuristic-consumed cells, we need a separate clue for it.
+            if ((uas[i].mask & heuristic_mask).none()) {
+                heuristic++;
+                heuristic_mask |= uas[i].mask;
             }
         }
     }
 
-    if (best_set_idx == -1) {
-        // All sets hit! We found a solution better than min_count.
-        min_count = count;
-        return;
+    // ---------------------------------------------------------
+    // 3. BASE CASES
+    // ---------------------------------------------------------
+    
+    // Success: No active sets remain. We found a hitting set <= 17.
+    if (active_indices.empty()) return true;
+
+    // Pruning: If currently used clues + strictly required disjoint clues > 17, give up.
+    if (count + heuristic > CLUE_LIMIT) return false;
+
+    // ---------------------------------------------------------
+    // 4. BRANCHING WITH MOVE ORDERING
+    // ---------------------------------------------------------
+    
+    // We branch on the cells of the SMALLEST unhit set (Min Branching Factor)
+    // Use the .cells vector for fast iteration (no bitset scanning)
+    std::vector<int> candidates = uas[best_set_idx].cells;
+
+    // HEURISTIC: SORT CANDIDATES
+    // Try cells that hit the MOST other active sets first.
+    // This maximizes the chance of exiting early with 'true'.
+    if (candidates.size() > 1) {
+        std::sort(candidates.begin(), candidates.end(), 
+            [&](int cell_a, int cell_b) {
+                int score_a = 0;
+                int score_b = 0;
+                // Only check against sets that are currently ACTIVE
+                for (int idx : active_indices) {
+                    if (uas[idx].mask.test(cell_a)) score_a++;
+                    if (uas[idx].mask.test(cell_b)) score_b++;
+                }
+                return score_a > score_b; // Descending order
+            });
     }
 
-    // Branch on every cell of the target UA
-    const std::bitset<81> &target_ua = uas[best_set_idx].mask;
-    for (int bit = 0; bit < 81; ++bit) {
-        if (target_ua.test(bit)) {
-            current_clues.set(bit);
-            mhs_backtrack(uas, current_clues, count + 1, min_count);
-            current_clues.reset(bit);
-            
-            // Optimization: If we found a solution that adds just 1 clue, 
-            // we can't possibly beat it in this branch (cost increases by 1).
-            if (min_count <= count + 1) return; 
+    // Recursive loop
+    for (int cell : candidates) {
+        current_clues.set(cell);
+
+        // If child returns true, we found a valid 17-clue (or less) set.
+        // Bubble it up immediately!
+        if (mhs_backtrack(uas, current_clues, count + 1)) {
+            return true; 
         }
+
+        current_clues.reset(cell); // Backtrack
     }
+
+    // If we tried all cells in the unavoidable set and none led to a solution <= 17...
+    return false;
 }
 
 
@@ -483,7 +402,6 @@ Band Searcher::relabelBand(const Band &input) const
     return output;
 }
 
-// Get Band ID für minimal Check und zum prunen
 int Searcher::getBandID(const Band &b) const
 {
     Band rb = relabelBand(b);
@@ -492,6 +410,16 @@ int Searcher::getBandID(const Band &b) const
     if (it != raw_to_id_map.end())
         return it->second;
     return -1; // Fallback, sollte nicht passieren bei vollständigen Bändern
+}
+
+std::vector<UnavoidableSet> Searcher::getBand_uas(const Band &b) const
+{
+    Band rb = relabelBand(b);
+    // Lookup
+    auto it = band_uas.find(rb);
+    if (it != band_uas.end())
+        return it->second;
+    return {};    
 }
 
 bool Searcher::readPacked(std::ifstream &in, Grid &g)

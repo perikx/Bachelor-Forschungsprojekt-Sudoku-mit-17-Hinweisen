@@ -36,5 +36,5 @@ public:
     // Populates raw_to_id_map, canonical_clues (MCB), and minirow_uas (Lookup Table)
     void init(std::unordered_map<Band, int, BandHash>& raw_to_id_map, 
               std::array<int, 416>& canonical_clues, 
-              std::array<std::vector<UnavoidableSet>, 416>& minirow_uas);
+            std::unordered_map<Band, std::vector<UnavoidableSet>, BandHash>& band_uas);
 };

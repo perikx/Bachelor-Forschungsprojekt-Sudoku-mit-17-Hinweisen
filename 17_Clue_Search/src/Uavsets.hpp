@@ -38,21 +38,32 @@ struct UnavPat
 
 struct UnavoidableSet {
     std::bitset<81> mask; 
+    std::vector<int> cells; 
     
     void AddClue(int index) {
         mask.set(index);
+        cells.push_back(index); 
+    }
+
+    void SyncCells() {
+        cells.clear();
+        cells.reserve(mask.count());
+        for (int i = 0; i < 81; ++i) {
+            if (mask.test(i)) {
+                cells.push_back(i);
+            }
+        }
     }
 
     bool HasClue(int index) const {
         return mask.test(index);
     }
 
-    // Comparison for std::sort and std::unique
     bool operator<(const UnavoidableSet& other) const {
        for (int i = 80; i >= 0; --i) {
             bool a = mask[i];
             bool b = other.mask[i];
-            if (a != b) return b; // If b is 1 and a is 0, then a < b
+            if (a != b) return b; 
         }
         return false;
     }
@@ -61,7 +72,6 @@ struct UnavoidableSet {
         return mask.count();
     }
 
-    // REQUIRED FOR std::unique 
     bool operator==(const UnavoidableSet& other) const {
         return mask == other.mask;
     }
