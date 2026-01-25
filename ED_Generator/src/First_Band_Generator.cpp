@@ -138,9 +138,7 @@ void First_Band_Generator::generateAndPopulate(std::unordered_map<Band, int, Ban
     canonical_vector.assign(sorted_unique_canons.begin(), sorted_unique_canons.end());
 
     // 3. Temporäre Map für schnellen ID-Lookup beim Befüllen der raw_map
-    // Wir nutzen std::map hier, damit wir die strikte Ordnung behalten,
-    // aber eigentlich reicht hier unordered_map, da canonical_vector schon sortiert ist.
-    // Für die Zuweisung ist der Lookup Speed wichtiger.
+    // Wir nutzen std::map hier, damit wir die strikte Ordnung behalten
     std::unordered_map<Band, int, BandHash> canon_to_id;
     for(size_t i = 0; i < canonical_vector.size(); ++i) {
         canon_to_id[canonical_vector[i]] = static_cast<int>(i);
