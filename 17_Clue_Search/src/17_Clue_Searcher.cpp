@@ -7,6 +7,49 @@ const int CLUE_LIMIT = 17; // Max clues
 
 Searcher::Searcher() {}
 
+
+
+// Rückgabe: 0 = keine Lösung, 1 = genau eine, 2 = mehr als eine
+int solve_count(int* grid, int count_limit = 2) {
+    int row = -1, col = -1;
+    bool isEmpty = false;
+    for (int i = 0; i < 81; i++) {
+        if (grid[i] == 0) {
+            row = i / 9; col = i % 9;
+            isEmpty = true;
+            break;
+        }
+    }
+    if (!isEmpty) return 1; // Eine Lösung gefunden
+
+    int count = 0;
+    for (int num = 1; num <= 9; num++) {
+        // Schnell-Check: Darf num hier hin? (Zeile, Spalte, Box)
+        bool safe = true;
+        for(int k=0; k<9; k++) {
+            if (grid[row*9 + k] == num || grid[k*9 + col] == num) { safe = false; break; }
+        }
+        if (safe) {
+            int boxRow = row - row % 3;
+            int boxCol = col - col % 3;
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 3; c++) {
+                    if (grid[(boxRow + r) * 9 + (boxCol + c)] == num) { safe = false; break; }
+                }
+                if(!safe) break;
+            }
+        }
+
+        if (safe) {
+            grid[row * 9 + col] = num;
+            count += solve_count(grid, count_limit - count);
+            grid[row * 9 + col] = 0; // Backtrack
+            if (count >= count_limit) return count; // Early exit
+        }
+    }
+    return count;
+}
+
 void Searcher::init()
 {
     band_gen.init(raw_to_id_map, canonical_clues);
@@ -219,16 +262,14 @@ void Searcher::search()
                     count_pruned++;
                     continue;
                 }
+                if (Minimal_Hitting_Set(uas, grid)) {
 
-                // std::cout<<"Clique size: "<<max_clique<<std::endl;
+                                // Wenn wir hier landen, wurde ein 17er gefunden und verifiziert!
+                                // Zähler thread-safe erhöhen:
+                                #pragma omp atomic
+                                total_17_found++;
 
-                /*
-                for(auto ua:small_uas) {
-                std::cout<<ua.mask.to_string()<<std::endl;
-                for(auto cell:ua.cells) std::cout<<" "<<cell <<" ";
-                std::cout<<"\n";
-                }
-                */
+                            }
             }
         }
         total_pruned += count_pruned;
@@ -325,10 +366,13 @@ bool Searcher::readPacked(std::ifstream &in, Grid &g)
     return true;
 }
 
-int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas)
+int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet>& uas, const Grid& original_grid)
 {
-
-    // Todo
+    UnavoidableSet current_clues;
+    // Grid weitergeben
+    if (solve_mhs_recursive(uas, current_clues, 0, original_grid)) {
+        return 1;
+    }
     return 0;
 }
 
@@ -396,4 +440,92 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
             }
         }
     }
+}
+
+/*
+ * REKURSIVER BACKTRACKING SOLVER
+ * Strategie:
+ * 1. Finde das erste Unavoidable Set, das noch NICHT von den aktuellen Hinweisen getroffen wurde.
+ * 2. Pruning: Berechne eine untere Schranke (Lower Bound) mittels disjunkter Sets (Cliquen).
+ * Wenn (aktuelle_hinweise + nötige_hinweise > 17), abbrechen.
+ * 3. Branching: Probiere für jede Zelle im Ziel-Set, sie als Hinweis hinzuzufügen.
+ */
+bool Searcher::solve_mhs_recursive(const std::vector<UnavoidableSet>& uas,
+                                   UnavoidableSet current_clues,
+                                   int count,
+                                   const Grid& original_grid) // <--- NEU
+{
+    // --- 1. Target Selection ---
+    int target_idx = -1;
+    for (size_t i = 0; i < uas.size(); ++i) {
+        if (uas[i].isDisjointFrom(current_clues)) {
+            target_idx = i;
+            break;
+        }
+    }
+
+    // --- BASISFALL & VERIFIKATION ---
+    // Wenn target_idx == -1, haben wir alle bekannten Sets getroffen.
+    // JETZT müssen wir prüfen, ob das Sudoku wirklich eindeutig ist.
+    if (target_idx == -1) {
+
+        int verify_grid[81];
+        // Grid rekonstruieren: Nur die gesetzten Hinweise übernehmen
+        current_clues.ForEachCell([&](int idx){
+            verify_grid[idx] = original_grid[idx];
+        });
+
+        // Alle anderen Zellen auf 0 setzen (die ForEachCell oben erwischt nur die Clues)
+        // Besserer Weg: Erst alles 0, dann füllen.
+        std::fill(std::begin(verify_grid), std::end(verify_grid), 0);
+
+        current_clues.ForEachCell([&](int idx){
+            // Hier passiert die Magie: Wir holen den echten Wert (1-9) aus dem original_grid
+            verify_grid[idx] = original_grid[idx];
+        });
+
+        // Der entscheidende Check:
+        if (solve_count(verify_grid) == 1) {
+            #pragma omp critical
+            {
+                std::cout << "FOUND 17-CLUE SUDOKU!" << std::endl;
+                // Ausgabe des Grids zur späteren Analyse
+                for(int k=0; k<81; k++) std::cout << verify_grid[k] << "";
+                std::cout << std::endl;
+            }
+            return true; // ECHTER Erfolg
+        }
+
+        return false; // Falscher Alarm (Hitting Set passt, aber Sudoku hat 2 Lösungen)
+    }
+
+    // --- 2. Pruning ---
+    int needed = 0;
+    UnavoidableSet conflict_mask;
+    for (size_t i = target_idx; i < uas.size(); ++i) {
+        if (uas[i].isDisjointFrom(current_clues)) {
+            if (uas[i].isDisjointFrom(conflict_mask)) {
+                needed++;
+                conflict_mask = conflict_mask.Union(uas[i]);
+            }
+        }
+    }
+
+    if (count + needed > CLUE_LIMIT) return false;
+
+    // --- 3. Branching ---
+    bool found = false;
+    uas[target_idx].ForEachCell([&](int cell_index) {
+        if (found) return;
+
+        UnavoidableSet next_clues = current_clues;
+        next_clues.AddClue(cell_index);
+
+        // Grid weiterreichen!
+        if (solve_mhs_recursive(uas, next_clues, count + 1, original_grid)) {
+            found = true;
+        }
+    });
+
+    return found;
 }

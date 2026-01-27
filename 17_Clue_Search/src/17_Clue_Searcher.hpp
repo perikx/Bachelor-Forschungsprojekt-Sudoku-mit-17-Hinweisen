@@ -43,7 +43,7 @@ private:
    std::vector<UnavoidableSet> get_small_Uas(std::vector<UnavoidableSet>& uas);
 
 
-   int Minimal_Hitting_Set(std::vector<UnavoidableSet>& uas);
+   int Minimal_Hitting_Set(std::vector<UnavoidableSet>& uas, const Grid& original_grid);
 
    //generiert Cliquen um Branches im Search Tree früher zu prunen
    void generateCliques(std::vector<UnavoidableSet>& uas,
@@ -56,4 +56,6 @@ private:
    // Blueprints für Unavoidable Sets
    void get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas);
 
+   // Neue rekursive Hilfsfunktion für den Solver
+   bool solve_mhs_recursive(const std::vector<UnavoidableSet>& uas, UnavoidableSet current_clues, int count, const Grid& original_grid);
 };
