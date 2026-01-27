@@ -9,10 +9,9 @@ Searcher::Searcher() {}
 
 void Searcher::init()
 {
-    band_gen.init(raw_to_id_map, canonical_clues,band_uas);
-    // for(int i=0;i<canonical_clues.size();i++) std::cout<<"Band "<< i << "minClues"<< canonical_clues[i] <<std::endl;
+    band_gen.init(raw_to_id_map, canonical_clues);
+    //for (int i = 0; i < canonical_clues.size(); i++)std::cout << "Band " << i << "minClues" << canonical_clues[i] << std::endl;
 };
-
 
 void Searcher::get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas)
 {
@@ -27,19 +26,17 @@ void Searcher::get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &u
     FindUnavoidableSetsUsingOneBand(grid_t.data(), uas, true);
     FindUnavoidableSetsUsingTwoOrMoreBands(grid_t.data(), uas, true);
 
-    // Cleanup logic
     if (!uas.empty())
     {
-        std::sort(uas.begin(), uas.end());
+        std::sort(uas.begin(), uas.end(), [](const UnavoidableSet &a, const UnavoidableSet &b)
+                  {
+            if (a.size() != b.size()) 
+                return a.size() < b.size();
+            return a < b; });
+        
         auto last = std::unique(uas.begin(), uas.end());
         uas.erase(last, uas.end());
     }
-
-    for (auto &ua : uas) {
-            if (ua.cells.empty()) {
-                ua.SyncCells();
-            }
-        }
 }
 
 // Spiegelt ein Grid an der diagonalen
@@ -60,88 +57,85 @@ void Searcher::transposeGrid(const Grid &g, Grid &out)
     }
 }
 
-void Searcher::get_band_Uas(const Grid &grid, std::vector<UnavoidableSet> &uas)
+int Searcher::get_max_Clique(std::vector<UnavoidableSet> &uas)
 {
-    uas.clear();
+    if (uas.empty())
+        return 0;
 
-    // -------------------------------------------------------
-    // 1. Process Horizontal Bands
-    // -------------------------------------------------------
-    for (int b = 0; b < 3; ++b)
+    // 1. Working List: Indices of sets that are still valid candidates
+    std::vector<int> candidates(uas.size());
+    std::iota(candidates.begin(), candidates.end(), 0); // Fill 0, 1, 2...
+
+    int clique_size = 0;
+
+    // 2. Greedy Loop
+    while (!candidates.empty())
     {
-        Band band;
-        extractBand(grid, b, band);
+        clique_size++;
 
-        // Retrieve pre-calculated UAs (indices 0..26)
-        const std::vector<UnavoidableSet>& found_uas = getBand_uas(band);
+        int best_idx = -1;
+        std::vector<int> best_score;
 
-        // Use your global constant
-        int offset = BAND_OFFSETS[b]; 
-
-        for (const auto &ua : found_uas)
+        for (int i : candidates)
         {
-            UnavoidableSet shifted_ua;
-            
-            shifted_ua.mask = ua.mask << offset;
+            std::vector<int> score(10, 0);
 
-            shifted_ua.cells.reserve(ua.cells.size());
-            for (int cell_idx : ua.cells) {
-                shifted_ua.cells.push_back(cell_idx + offset);
-            }
-
-            uas.push_back(shifted_ua);
-        }
-    }
-
-    // -------------------------------------------------------
-    // 2. Process Vertical Stacks
-    // -------------------------------------------------------
-    for (int s = 0; s < 3; ++s)
-    {
-        Band stack;
-        extractStack(grid, s, stack); // Extracts vertical cols into horizontal Band rows
-
-        const std::vector<UnavoidableSet>& found_uas = getBand_uas(stack);
-
-        int col_start = s * 3;
-
-        for (const auto &ua : found_uas)
-        {
-            UnavoidableSet vert_ua;
-            vert_ua.cells.reserve(ua.cells.size());
-
-            for (int k : ua.cells)
+            for (int j : candidates)
             {
+                if (i == j)
+                    continue;
 
-                int b_row_idx = k / 9; // 0, 1, or 2 (Relative Column in Stack)
-                int b_col_idx = k % 9; // 0..8 (Row in Grid)
+                // Check Intersection
+                if (uas[i].isDisjointFrom(uas[j]))
+                {
+                    int sz = uas[j].size();
 
-                // Transpose Logic
-                int grid_row = b_col_idx;             
-                int grid_col = col_start + b_row_idx; 
-
-                int grid_idx = grid_row * 9 + grid_col;
-
-                vert_ua.mask.set(grid_idx);
-                vert_ua.cells.push_back(grid_idx);
+                    int score_idx = std::max(0, std::min(sz - 4, 9));
+                    score[score_idx]++;
+                }
             }
 
-            // Sort cells for consistent canonical processing later
-            std::sort(vert_ua.cells.begin(), vert_ua.cells.end());
+            if (best_idx == -1 || score > best_score)
+            {
+                best_score = score;
+                best_idx = i;
+            }
+        }
 
-            uas.push_back(vert_ua);
+        std::vector<int> next_candidates;
+        next_candidates.reserve(candidates.size());
+
+        for (int idx : candidates)
+        {
+            if (idx == best_idx)
+                continue; 
+
+            if (uas[idx].isDisjointFrom(uas[best_idx]))
+            {
+                next_candidates.push_back(idx);
+            }
+        }
+
+        candidates = next_candidates;
+    }
+
+    return clique_size;
+}
+
+std::vector<UnavoidableSet> Searcher::get_small_Uas(std::vector<UnavoidableSet> &uas)
+{
+    std::vector<UnavoidableSet> small_uas;
+    small_uas.reserve(uas.size()); // Pre-allocate memory to avoid reallocations
+
+    for (const auto &ua : uas)
+    {
+        if (ua.size() <= 6)
+        {
+            small_uas.push_back(ua);
         }
     }
 
-    // -------------------------------------------------------
-    // 3. Sort and Deduplicate
-    // -------------------------------------------------------
-    if (!uas.empty())
-    {
-        std::sort(uas.begin(), uas.end());
-        auto last = std::unique(uas.begin(), uas.end());
-        uas.erase(last, uas.end());
-    }
+    return small_uas;
 }
 
 // --- SEARCH ---
@@ -151,7 +145,7 @@ void Searcher::search()
     long total_pruned = 0;
 
     std::cout << "Hardware Concurrency: " << omp_get_max_threads() << " Threads" << std::endl;
-    for (int i = -1; i < 416; ++i)
+    for (int i = 342; i < 416; ++i)
     {
         std::string filename = "solutions_band_" + std::to_string(i) + ".bin";
         std::ifstream file(filename, std::ios::binary);
@@ -186,7 +180,7 @@ void Searcher::search()
                 const Grid &grid = buffer[k];
 
                 // 1. Identify IDs
-                Band b1,b2, b3, s1, s2, s3;
+                Band b1, b2, b3, s1, s2, s3;
                 extractBand(grid, 0, b1);
                 extractBand(grid, 1, b2);
                 extractBand(grid, 2, b3);
@@ -218,21 +212,22 @@ void Searcher::search()
                     continue;
                 }
 
-                std::vector<UnavoidableSet> small_uas;
-                get_band_Uas(grid,small_uas);
+                std::vector<UnavoidableSet> uas;
+                get_Unavoidables(grid, uas);
 
-
-                if (solve_mhs(small_uas))
-                {
+                if(get_max_Clique(uas)>CLUE_LIMIT){
                     count_pruned++;
                     continue;
                 }
 
+                // std::cout<<"Clique size: "<<max_clique<<std::endl;
+
                 /*
-                std::cout<<"--------------------------"<<std::endl;
-                std::cout<< "Uas size " << uas.size()<< std::endl;
-                std::cout<<"minirow Uas size "<< minirows.size()<<std::endl;
-                std::cout<<"--------------------------"<<std::endl;
+                for(auto ua:small_uas) {
+                std::cout<<ua.mask.to_string()<<std::endl;
+                for(auto cell:ua.cells) std::cout<<" "<<cell <<" ";
+                std::cout<<"\n";
+                }
                 */
             }
         }
@@ -240,106 +235,8 @@ void Searcher::search()
         std::cout << "File " << i << " Pruned: " << count_pruned << std::endl;
         std::cout << "-----------------------------" << std::endl;
     }
-
     std::cout << "Total pruned: " << total_pruned << std::endl;
 }
-
-// Wrapper: Returns TRUE if the grid SURVIVES (MHS <= 17)
-bool Searcher:: solve_mhs(const std::vector<UnavoidableSet> &uas)
-{
-    std::bitset<81> current_clues;    
-    // Start the search.
-    return mhs_backtrack(uas, current_clues, 0);
-}
-
-bool Searcher::mhs_backtrack(const std::vector<UnavoidableSet> &uas,
-                                   std::bitset<81> current_clues,
-                                   int count)
-{
-    // ---------------------------------------------------------
-    // 1. HARD LIMIT (Prune immediately if > 17)
-    // ---------------------------------------------------------
-    if (count > CLUE_LIMIT) return false;
-
-    // ---------------------------------------------------------
-    // 2. ANALYZE STATE & CALCULATE LOWER BOUND
-    // ---------------------------------------------------------
-    int best_set_idx = -1;
-    size_t min_size = 999;
-    
-    std::vector<int> active_indices;
-    active_indices.reserve(uas.size());
-
-    int heuristic = 0;
-    std::bitset<81> heuristic_mask = current_clues; 
-
-    for (size_t i = 0; i < uas.size(); ++i) {
-        // If set is NOT hit...
-        if ((uas[i].mask & current_clues).none()) {
-            active_indices.push_back(i);
-
-            // A. Find Smallest Set to Branch On
-            size_t sz = uas[i].size();
-            if (sz < min_size) {
-                min_size = sz;
-                best_set_idx = (int)i;
-            }
-
-            // B. Update Lower Bound (Greedy Packing)
-            // If this set doesn't overlap with heuristic-consumed cells, we need a separate clue for it.
-            if ((uas[i].mask & heuristic_mask).none()) {
-                heuristic++;
-                heuristic_mask |= uas[i].mask;
-            }
-        }
-    }
-
-    // ---------------------------------------------------------
-    // 3. BASE CASES
-    // ---------------------------------------------------------
-    
-    // Success: No active sets remain. We found a hitting set <= 17.
-    if (active_indices.empty()) return true;
-
-    // Pruning: If currently used clues + strictly required disjoint clues > 17, give up.
-    if (count + heuristic > CLUE_LIMIT) return false;
-
-    // ---------------------------------------------------------
-    // 4. BRANCHING WITH MOVE ORDERING
-    // ---------------------------------------------------------
-    
-    std::vector<int> candidates = uas[best_set_idx].cells;
-
-    // HEURISTIC: SORT CANDIDATES
-    if (candidates.size() > 1) {
-        std::sort(candidates.begin(), candidates.end(), 
-            [&](int cell_a, int cell_b) {
-                int score_a = 0;
-                int score_b = 0;
-                // Only check against sets that are currently ACTIVE
-                for (int idx : active_indices) {
-                    if (uas[idx].mask.test(cell_a)) score_a++;
-                    if (uas[idx].mask.test(cell_b)) score_b++;
-                }
-                return score_a > score_b; // Descending order
-            });
-    }
-
-    // Recursive loop
-    for (int cell : candidates) {
-        current_clues.set(cell);
-
-        if (mhs_backtrack(uas, current_clues, count + 1)) {
-            return true; 
-        }
-
-        current_clues.reset(cell); // Backtrack
-    }
-
-    // If we tried all cells in the unavoidable set and none led to a solution <= 17...
-    return false;
-}
-
 
 void Searcher::extractBand(const Grid &g, int bandIdx, Band &out) const
 {
@@ -401,16 +298,6 @@ int Searcher::getBandID(const Band &b) const
     return -1; // Fallback, sollte nicht passieren bei vollständigen Bändern
 }
 
-std::vector<UnavoidableSet> Searcher::getBand_uas(const Band &b) const
-{
-    Band rb = relabelBand(b);
-    // Lookup
-    auto it = band_uas.find(rb);
-    if (it != band_uas.end())
-        return it->second;
-    return {};    
-}
-
 bool Searcher::readPacked(std::ifstream &in, Grid &g)
 {
     char temp[41];
@@ -438,151 +325,75 @@ bool Searcher::readPacked(std::ifstream &in, Grid &g)
     return true;
 }
 
+int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas)
+{
+
+    // Todo
+    return 0;
+}
+
 /*
-Heuristic zum Prunen von Grids
+Pre generates Cliques/Higher Degree Unavoidable Sets um zu früher zu prunen
+
 */
-inline int Searcher::get_best_cell(const Grid &g) const
+void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
+                               std::vector<UnavoidableSet> &cliques_size_2,
+                               std::vector<UnavoidableSet> &cliques_size_3,
+                               std::vector<UnavoidableSet> &cliques_size_4,
+                               std::vector<UnavoidableSet> &cliques_size_5)
 {
-    int best_cell = -1;
-    int min_candidates = 10;
-
-    for (int i = 0; i < 81; ++i)
+    size_t n = 60; // Sichere untergrenze
+    for (size_t i = 0; i < n; ++i)
     {
-        if (g[i] != 0)
-            continue;
 
-        int candidates = 0;
-        int r = i / 9;
-        int c = i % 9;
-        int blk = (r / 3) * 3 + (c / 3);
-
-        for (int val = 1; val <= 9; ++val)
+        for (size_t j = i + 1; j < n; ++j)
         {
-            bool possible = true;
-            for (int k = 0; k < 9; ++k)
-            {
-                if (g[r * 9 + k] == val)
-                {
-                    possible = false;
-                    break;
-                }
-                if (g[k * 9 + c] == val)
-                {
-                    possible = false;
-                    break;
-                }
 
-                int br = (blk / 3) * 3 + k / 3;
-                int bc = (blk % 3) * 3 + k % 3;
-                if (g[br * 9 + bc] == val)
+            // Check if uas[i] and uas[j] are disjoint
+            if (uas[i].isDisjointFrom(uas[j]))
+            {
+
+                // Combine them into a single "Degree 2" set
+                UnavoidableSet c2 = uas[i].Union(uas[j]);
+                cliques_size_2.push_back(c2);
+
+                // 3. Loop k: Third element (Starts at j+1)
+                for (size_t k = j + 1; k < n; ++k)
                 {
-                    possible = false;
-                    break;
+
+                    // If k is disjoint from (i U j), its disjoint from both i and j.
+                    if (c2.isDisjointFrom(uas[k]))
+                    {
+
+                        // FOUND SIZE 3 CLIQUE
+                        UnavoidableSet c3 = c2.Union(uas[k]);
+                        cliques_size_3.push_back(c3);
+
+                        for (size_t l = k + 1; l < n; ++l)
+                        {
+                            if (c3.isDisjointFrom(uas[l]))
+                            {
+
+                                // FOUND SIZE 4 CLIQUE
+                                UnavoidableSet c4 = c3.Union(uas[l]);
+                                cliques_size_4.push_back(c4);
+
+                                // 5. Loop m: Fifth element
+                                for (size_t m = l + 1; m < n; ++m)
+                                {
+                                    if (c4.isDisjointFrom(uas[m]))
+                                    {
+
+                                        // FOUND SIZE 5 CLIQUE
+                                        UnavoidableSet c5 = c4.Union(uas[m]);
+                                        cliques_size_5.push_back(c5);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            if (possible)
-                candidates++;
-        }
-
-        if (candidates == 0)
-            return -2; // Dead end
-        if (candidates < min_candidates)
-        {
-            min_candidates = candidates;
-            best_cell = i;
-            if (min_candidates == 1)
-                break;
         }
     }
-    return best_cell;
-}
-
-// Recursive Solver: Stops immediately if it finds 2 solutions
-void Searcher::solve_unique_counter(Grid &g, int &solutions) const
-{
-    if (solutions >= 2)
-        return;
-
-    int cell = get_best_cell(g);
-    if (cell == -1)
-    {
-        solutions++;
-        return;
-    } // Solution found
-    if (cell == -2)
-        return;
-
-    int r = cell / 9;
-    int c = cell % 9;
-    int blk = (r / 3) * 3 + (c / 3);
-
-    for (int val = 1; val <= 9; ++val)
-    {
-        bool possible = true;
-        for (int k = 0; k < 9; ++k)
-        {
-            if (g[r * 9 + k] == val)
-            {
-                possible = false;
-                break;
-            }
-            if (g[k * 9 + c] == val)
-            {
-                possible = false;
-                break;
-            }
-            int br = (blk / 3) * 3 + k / 3;
-            int bc = (blk % 3) * 3 + k % 3;
-            if (g[br * 9 + bc] == val)
-            {
-                possible = false;
-                break;
-            }
-        }
-
-        if (possible)
-        {
-            g[cell] = val;
-            solve_unique_counter(g, solutions);
-            g[cell] = 0; // Backtrack
-            if (solutions >= 2)
-                return;
-        }
-    }
-}
-
-int Searcher::estimate_difficulty(const Grid &g) const
-{
-    Grid temp = g;
-    int clues_left = 81;
-
-    for (int i = 0; i < 81; ++i)
-    {
-        int val = temp[i];
-
-        if (val == 0)
-        {
-            clues_left--;
-            continue;
-        }
-
-        // 1. Remove the clue
-        temp[i] = 0;
-
-        // 2. Check Uniqueness
-        int solutions = 0;
-        solve_unique_counter(temp, solutions);
-
-        if (solutions != 1)
-        {
-            // Put it back
-            temp[i] = val;
-        }
-        else
-        {
-            // discard the clue
-            clues_left--;
-        }
-    }
-    return clues_left;
 }

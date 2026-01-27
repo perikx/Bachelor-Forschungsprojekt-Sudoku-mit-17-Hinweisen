@@ -7,14 +7,9 @@
 #include <bitset>
 #include <omp.h>
 
-// Declare the McGuire function
-extern void FindUnavoidableSetsUsingOneBand(uint8_t const* A, std::vector<UnavoidableSet>& sets, bool transpose);
-
 Unavoidables_In_Band::Unavoidables_In_Band() {};
 
-void Unavoidables_In_Band::init(std::unordered_map<Band, int, BandHash> &raw_to_id_map, 
-                                std::array<int, 416> &canonical_clues, 
-                                std::unordered_map<Band, std::vector<UnavoidableSet>, BandHash>& band_uas) 
+void Unavoidables_In_Band::init(std::unordered_map<Band, int, BandHash> &raw_to_id_map,std::array<int, 416> &canonical_clues) 
 {
     std::cout << "[Init] Generating 416 MinLex Bands..." << std::endl;
     std::vector<Band> canon_bands;
@@ -27,34 +22,6 @@ void Unavoidables_In_Band::init(std::unordered_map<Band, int, BandHash> &raw_to_
         get_Unavoidables(b, uas);
         canonical_clues[id] = solve_mhs(uas);
     }
-
-    std::cout << "[Init] Generating 2.6M Raw Bands..." << std::endl;
-    
-    // A. Generate the Keys (Bands)
-    std::vector<Band> raw_bands;
-    raw_bands.reserve(2612736); 
-    
-    std::array<std::array<uint8_t, 9>, 3> grid;
-    for(auto& row : grid) row.fill(0);
-    band_generator.generateRows(grid, 0, 0, 0, raw_bands);
-
-    std::cout << "[Init] Calculating UAs for " << raw_bands.size() << " bands..." << std::endl;
-
-    std::vector<std::vector<UnavoidableSet>> uas_storage(raw_bands.size());
-
-    #pragma omp parallel for schedule(dynamic)
-    for (size_t i = 0; i < raw_bands.size(); ++i) {
-        get_Unavoidables(raw_bands[i], uas_storage[i]);
-        //std::cout<<i<<";"<<uas_storage[i].size()<<std::endl;
-    }
-
-    std::cout << "[Init] Populating Map..." << std::endl;
-    band_uas.reserve(raw_bands.size());
-    for (size_t i = 0; i < raw_bands.size(); ++i) {
-        band_uas[raw_bands[i]] = std::move(uas_storage[i]);
-    }
-
-    std::cout << "[Init] Complete. Map Size: " << band_uas.size() << std::endl;
 }
 
 void Unavoidables_In_Band::get_Unavoidables(const Band &b, std::vector<UnavoidableSet>& uas) const {
@@ -72,58 +39,77 @@ void Unavoidables_In_Band::get_Unavoidables(const Band &b, std::vector<Unavoidab
         auto last = std::unique(uas.begin(), uas.end());
         uas.erase(last, uas.end());
     }
-
-    for (auto &ua : uas) {
-            if (ua.cells.empty()) {
-                ua.SyncCells();
-            }
-        }
 }
 
 int Unavoidables_In_Band::solve_mhs(const std::vector<UnavoidableSet>& uas) const {
     if (uas.empty()) return 0;
 
-    int min_clues = 27; 
-    std::bitset<81> empty_clues; 
+    UnavoidableSet current_clues; 
+    UnavoidableSet dead_clues; 
     
-    mhs_backtrack(uas, empty_clues, 0, min_clues);
+    int min_clues = 27;
+
+    mhs_backtrack(uas, current_clues, dead_clues, 0, min_clues);
     return min_clues;
 }
 
 void Unavoidables_In_Band::mhs_backtrack(const std::vector<UnavoidableSet>& uas, 
-                                         std::bitset<81> current_clues, 
+                                         UnavoidableSet current_clues, 
+                                         UnavoidableSet dead_clues,   
                                          int count, 
                                          int& min_count) const 
 {
+    // Pruning
     if (count >= min_count) return;
 
+    
+    // Find the Best Unhit Set 
     int best_set_idx = -1;
-    size_t min_size = 99; 
+    int min_eff_size = 999; 
 
     for (size_t i = 0; i < uas.size(); ++i) {
-        if ((uas[i].mask & current_clues).none()) { 
-            size_t sz = uas[i].mask.count();
-            if (sz < min_size) {
-                min_size = sz;
+        // Only check sets NOT yet hit (Disjoint from current clues)
+        if (uas[i].isDisjointFrom(current_clues)) { 
+            
+            int eff_size = uas[i].EffectiveSize(dead_clues);
+            
+            if (eff_size < min_eff_size) {
+                min_eff_size = eff_size;
                 best_set_idx = (int)i;
-                if (min_size == 1) break; 
+                
+                if (min_eff_size == 0) return; 
+
+                //Cannot get better than 1 stop
+                if (min_eff_size == 1) break; 
             }
         }
     }
 
     if (best_set_idx == -1) {
-        min_count = count;
+        min_count = count; // Update global minimum
         return;
     }
 
-    const std::bitset<81>& target_ua = uas[best_set_idx].mask;
     
-    for (int bit = 0; bit < 27; ++bit) {
-        if (target_ua.test(bit)) {
-            current_clues.set(bit);
-            mhs_backtrack(uas, current_clues, count + 1, min_count);
-            current_clues.reset(bit);
-            if (min_count <= count + 1) return;
+    // Dead Clue Optimization
+    const UnavoidableSet& target_ua = uas[best_set_idx];
+    
+    UnavoidableSet loop_dead_clues = dead_clues;
+
+    target_ua.ForEachCell([&](int cell_index) {
+        
+        if (!loop_dead_clues.HasClue(cell_index)) {
+            
+            if (count + 1 < min_count) {
+                
+                UnavoidableSet next_clues = current_clues;
+                next_clues.AddClue(cell_index);
+                
+                mhs_backtrack(uas, next_clues, loop_dead_clues, count + 1, min_count);
+            }
+
+            // Mark it dead 
+            loop_dead_clues.AddClue(cell_index);
         }
-    }
+    });
 }

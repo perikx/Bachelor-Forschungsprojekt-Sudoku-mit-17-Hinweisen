@@ -1,5 +1,6 @@
 #pragma once
 #include <bitset>
+#include <bit>
 #include <vector>
 #include <cstring>
 #include <cstdint>
@@ -34,47 +35,82 @@ struct UnavPat
       }
    };
 
-   
 
-struct UnavoidableSet {
-    std::bitset<81> mask; 
-    std::vector<int> cells; 
-    
+struct alignas(16) UnavoidableSet {
+    // bits[0] holds indices 0-63
+    // bits[1] holds indices 64-127 (we only use up to 80)
+    uint64_t bits[2] = {0, 0}; 
+
     void AddClue(int index) {
-        mask.set(index);
-        cells.push_back(index); 
+        if (index < 64) {
+            bits[0] |= (1ULL << index);
+        } else {
+            bits[1] |= (1ULL << (index - 64));
+        }
     }
 
-    void SyncCells() {
-        cells.clear();
-        cells.reserve(mask.count());
-        for (int i = 0; i < 81; ++i) {
-            if (mask.test(i)) {
-                cells.push_back(i);
-            }
-        }
+    bool isDisjointFrom(const UnavoidableSet& other) const {
+        return ((bits[0] & other.bits[0]) == 0) && 
+               ((bits[1] & other.bits[1]) == 0);
     }
 
     bool HasClue(int index) const {
-        return mask.test(index);
-    }
-
-    bool operator<(const UnavoidableSet& other) const {
-       for (int i = 80; i >= 0; --i) {
-            bool a = mask[i];
-            bool b = other.mask[i];
-            if (a != b) return b; 
+        if (index < 64) {
+            return (bits[0] & (1ULL << index)) != 0;
+        } else {
+            return (bits[1] & (1ULL << (index - 64))) != 0;
         }
-        return false;
-    }
-    
-    int size() const {
-        return mask.count();
     }
 
-    bool operator==(const UnavoidableSet& other) const {
-        return mask == other.mask;
+    //Für die Dead Clue Vectoren
+    int EffectiveSize(const UnavoidableSet& dead_clues) const {
+        uint64_t eff0 = bits[0] & ~dead_clues.bits[0];
+        uint64_t eff1 = bits[1] & ~dead_clues.bits[1];
+        return __builtin_popcount(eff0) + __builtin_popcount(eff1);
     }
+
+    //fürs sortieren
+    bool operator<(const UnavoidableSet& other) const {
+        if (bits[1] != other.bits[1]) {
+            return bits[1] < other.bits[1];
+        }
+        return bits[0] < other.bits[0];
+    }
+
+    int size() const {
+        return __builtin_popcount(bits[0]) + __builtin_popcount(bits[1]);
+    }
+
+    //Um duplikate zu prunen
+    bool operator==(const UnavoidableSet& other) const {
+        return bits[0] == other.bits[0] && bits[1] == other.bits[1];
+    }
+
+    //Replacement für std::vector<int> cells
+    template <typename Func>
+    void ForEachCell(Func func) const {
+        uint64_t temp0 = bits[0];
+        while (temp0) {
+            int idx = std::countr_zero(temp0); 
+            func(idx);
+            temp0 &= (temp0 - 1); 
+        }
+
+        uint64_t temp1 = bits[1];
+        while (temp1) {
+            int idx = std::countr_zero(temp1);
+            func(idx + 64); 
+            temp1 &= (temp1 - 1);
+        }
+    }
+
+    //Für Higher Degree Unavoidable Sets (Cliquen)
+    UnavoidableSet Union(const UnavoidableSet& other) const {
+    UnavoidableSet result;
+    result.bits[0] = bits[0] | other.bits[0];
+    result.bits[1] = bits[1] | other.bits[1];
+    return result;
+}
 };
 
 extern int const Perms[ 6*6*6*6 ][ 9 ];

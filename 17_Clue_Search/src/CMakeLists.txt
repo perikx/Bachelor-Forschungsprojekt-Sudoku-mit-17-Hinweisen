@@ -36,7 +36,6 @@ endif()
 #Für solver
 add_executable(solver solver.cpp)
 
-# Optimize
 if(MSVC)
     target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX2)
 else()
