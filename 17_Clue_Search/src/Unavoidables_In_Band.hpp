@@ -26,15 +26,14 @@ private:
 
    
     void mhs_backtrack(const std::vector<UnavoidableSet>& uas, 
-                       std::bitset<81> current_clues, 
-                       int count, 
-                       int& min_count) const;
+                                         UnavoidableSet current_clues, 
+                                         UnavoidableSet dead_clues,    
+                                         int count, 
+                                         int& min_count) const;
 
 public:
     Unavoidables_In_Band();
     
-    // Populates raw_to_id_map, canonical_clues (MCB), and minirow_uas (Lookup Table)
-    void init(std::unordered_map<Band, int, BandHash>& raw_to_id_map, 
-              std::array<int, 416>& canonical_clues, 
-            std::unordered_map<Band, std::vector<UnavoidableSet>, BandHash>& band_uas);
+    // Populates raw_to_id_map, canonical_clues
+    void init(std::unordered_map<Band, int, BandHash>& raw_to_id_map,std::array<int, 416>& canonical_clues);
 };
