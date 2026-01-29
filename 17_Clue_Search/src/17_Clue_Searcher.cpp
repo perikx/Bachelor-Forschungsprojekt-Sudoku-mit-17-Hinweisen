@@ -132,10 +132,10 @@ void Searcher::search()
     // Assuming roughly 2 million grids; adjust if you have significantly more RAM/Grids.
     buffer.reserve(200000);
     
-    int start=388;
+    int start=400;
     int ende=415;
 
-    std::cout << "Loading grids " <<start<<" - "<<ende<< " into memory" << std::endl;
+    std::cout << "Loading files " <<start<<" - "<<ende<< " into memory" << std::endl;
     
     for (int i = start; i <= ende; ++i)
     {
