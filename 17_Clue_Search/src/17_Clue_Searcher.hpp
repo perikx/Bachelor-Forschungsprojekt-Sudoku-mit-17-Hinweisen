@@ -14,6 +14,7 @@
 #include <numeric>
 #include <map>
 #include <set>
+#include <chrono>
 
 class Searcher
 {
@@ -23,7 +24,6 @@ public:
     void search();
 
 private:
-    
     // DS
     std::array<int, 416> canonical_clues;
     std::unordered_map<Band, int, BandHash> raw_to_id_map;
@@ -39,23 +39,29 @@ private:
     void transposeGrid(const Grid &g, Grid &out);
 
     // Für den Filter
-   int get_max_Clique(std::vector<UnavoidableSet> &uas);
-   std::vector<UnavoidableSet> get_small_Uas(std::vector<UnavoidableSet>& uas);
+    int get_max_Clique(std::vector<UnavoidableSet> &uas);
+    std::vector<UnavoidableSet> get_small_Uas(std::vector<UnavoidableSet> &uas);
 
+    int Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas, const Grid &original_grid);
 
-   int Minimal_Hitting_Set(std::vector<UnavoidableSet>& uas, const Grid& original_grid);
+    // generiert Cliquen um Branches im Search Tree früher zu prunen
+    void generateCliques(std::vector<UnavoidableSet> &uas,
+                         std::vector<UnavoidableSet> &cliques_size_2,
+                         std::vector<UnavoidableSet> &cliques_size_3,
+                         std::vector<UnavoidableSet> &cliques_size_4,
+                         std::vector<UnavoidableSet> &cliques_size_5);
 
-   //generiert Cliquen um Branches im Search Tree früher zu prunen
-   void generateCliques(std::vector<UnavoidableSet>& uas,
-   std::vector<UnavoidableSet>& cliques_size_2, 
-   std::vector<UnavoidableSet>& cliques_size_3, 
-   std::vector<UnavoidableSet>& cliques_size_4,
-   std::vector<UnavoidableSet>& cliques_size_5
-   );
-   
-   // Blueprints für Unavoidable Sets
-   void get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas);
+    // Blueprints für Unavoidable Sets
+    void get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas);
 
-   // Neue rekursive Hilfsfunktion für den Solver
-   bool solve_mhs_recursive(const std::vector<UnavoidableSet>& uas, UnavoidableSet current_clues, int count, const Grid& original_grid);
+    // Neue rekursive Hilfsfunktion für den Solver
+    bool solve_mhs_recursive(const std::vector<UnavoidableSet> &uas,
+                             UnavoidableSet current_clues,
+                              UnavoidableSet dead_clues,
+                             int count,
+                             const Grid &original_grid,
+                             std::vector<UnavoidableSet> &cliques_size_2,
+                             std::vector<UnavoidableSet> &cliques_size_3,
+                             std::vector<UnavoidableSet> &cliques_size_4,
+                             std::vector<UnavoidableSet> &cliques_size_5);
 };

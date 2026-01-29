@@ -4,47 +4,67 @@
 const int BAND_OFFSETS[3] = {0, 27, 54};
 const int BUFFER_SIZE = 50000;
 const int CLUE_LIMIT = 17; // Max clues
+static int total_found=0;
 
 Searcher::Searcher() {}
 
-
-
 // Rückgabe: 0 = keine Lösung, 1 = genau eine, 2 = mehr als eine
-int solve_count(int* grid, int count_limit = 2) {
+int solve_count(int *grid, int count_limit = 2)
+{
     int row = -1, col = -1;
     bool isEmpty = false;
-    for (int i = 0; i < 81; i++) {
-        if (grid[i] == 0) {
-            row = i / 9; col = i % 9;
+    for (int i = 0; i < 81; i++)
+    {
+        if (grid[i] == 0)
+        {
+            row = i / 9;
+            col = i % 9;
             isEmpty = true;
             break;
         }
     }
-    if (!isEmpty) return 1; // Eine Lösung gefunden
+    if (!isEmpty)
+        return 1; // Eine Lösung gefunden
 
     int count = 0;
-    for (int num = 1; num <= 9; num++) {
+    for (int num = 1; num <= 9; num++)
+    {
         // Schnell-Check: Darf num hier hin? (Zeile, Spalte, Box)
         bool safe = true;
-        for(int k=0; k<9; k++) {
-            if (grid[row*9 + k] == num || grid[k*9 + col] == num) { safe = false; break; }
+        for (int k = 0; k < 9; k++)
+        {
+            if (grid[row * 9 + k] == num || grid[k * 9 + col] == num)
+            {
+                safe = false;
+                break;
+            }
         }
-        if (safe) {
+        if (safe)
+        {
             int boxRow = row - row % 3;
             int boxCol = col - col % 3;
-            for (int r = 0; r < 3; r++) {
-                for (int c = 0; c < 3; c++) {
-                    if (grid[(boxRow + r) * 9 + (boxCol + c)] == num) { safe = false; break; }
+            for (int r = 0; r < 3; r++)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    if (grid[(boxRow + r) * 9 + (boxCol + c)] == num)
+                    {
+                        safe = false;
+                        break;
+                    }
                 }
-                if(!safe) break;
+                if (!safe)
+                    break;
             }
         }
 
-        if (safe) {
+        if (safe)
+        {
             grid[row * 9 + col] = num;
             count += solve_count(grid, count_limit - count);
             grid[row * 9 + col] = 0; // Backtrack
-            if (count >= count_limit) return count; // Early exit
+            if (count >= count_limit)
+                return count; // Early exit
         }
     }
     return count;
@@ -53,7 +73,7 @@ int solve_count(int* grid, int count_limit = 2) {
 void Searcher::init()
 {
     band_gen.init(raw_to_id_map, canonical_clues);
-    //for (int i = 0; i < canonical_clues.size(); i++)std::cout << "Band " << i << "minClues" << canonical_clues[i] << std::endl;
+    // for (int i = 0; i < canonical_clues.size(); i++)std::cout << "Band " << i << "minClues" << canonical_clues[i] << std::endl;
 };
 
 void Searcher::get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas)
@@ -76,7 +96,7 @@ void Searcher::get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &u
             if (a.size() != b.size()) 
                 return a.size() < b.size();
             return a < b; });
-        
+
         auto last = std::unique(uas.begin(), uas.end());
         uas.erase(last, uas.end());
     }
@@ -100,124 +120,44 @@ void Searcher::transposeGrid(const Grid &g, Grid &out)
     }
 }
 
-int Searcher::get_max_Clique(std::vector<UnavoidableSet> &uas)
-{
-    if (uas.empty())
-        return 0;
-
-    // 1. Working List: Indices of sets that are still valid candidates
-    std::vector<int> candidates(uas.size());
-    std::iota(candidates.begin(), candidates.end(), 0); // Fill 0, 1, 2...
-
-    int clique_size = 0;
-
-    // 2. Greedy Loop
-    while (!candidates.empty())
-    {
-        clique_size++;
-
-        int best_idx = -1;
-        std::vector<int> best_score;
-
-        for (int i : candidates)
-        {
-            std::vector<int> score(10, 0);
-
-            for (int j : candidates)
-            {
-                if (i == j)
-                    continue;
-
-                // Check Intersection
-                if (uas[i].isDisjointFrom(uas[j]))
-                {
-                    int sz = uas[j].size();
-
-                    int score_idx = std::max(0, std::min(sz - 4, 9));
-                    score[score_idx]++;
-                }
-            }
-
-            if (best_idx == -1 || score > best_score)
-            {
-                best_score = score;
-                best_idx = i;
-            }
-        }
-
-        std::vector<int> next_candidates;
-        next_candidates.reserve(candidates.size());
-
-        for (int idx : candidates)
-        {
-            if (idx == best_idx)
-                continue; 
-
-            if (uas[idx].isDisjointFrom(uas[best_idx]))
-            {
-                next_candidates.push_back(idx);
-            }
-        }
-
-        candidates = next_candidates;
-    }
-
-    return clique_size;
-}
-
-std::vector<UnavoidableSet> Searcher::get_small_Uas(std::vector<UnavoidableSet> &uas)
-{
-    std::vector<UnavoidableSet> small_uas;
-    small_uas.reserve(uas.size()); // Pre-allocate memory to avoid reallocations
-
-    for (const auto &ua : uas)
-    {
-        if (ua.size() <= 6)
-        {
-            small_uas.push_back(ua);
-        }
-    }
-
-    return small_uas;
-}
 
 // --- SEARCH ---
 void Searcher::search()
 {
     std::cout << "Starting Full Search..." << std::endl;
-    long total_pruned = 0;
+    
+   std::cout << "Hardware Concurrency: " << omp_get_max_threads() << " Threads" << std::endl;
+   std::vector<Grid> buffer;
+    // Optional: Reserve memory to avoid reallocations. 
+    // Assuming roughly 2 million grids; adjust if you have significantly more RAM/Grids.
+    buffer.reserve(200000);
+    
+    int start=388;
+    int ende=415;
 
-    std::cout << "Hardware Concurrency: " << omp_get_max_threads() << " Threads" << std::endl;
-    for (int i = 342; i < 416; ++i)
+    std::cout << "Loading grids " <<start<<" - "<<ende<< " into memory" << std::endl;
+    
+    for (int i = start; i <= ende; ++i)
     {
         std::string filename = "solutions_band_" + std::to_string(i) + ".bin";
         std::ifstream file(filename, std::ios::binary);
-        if (!file.is_open())
+        if (!file.is_open()) 
             continue;
 
-        std::vector<Grid> buffer;
-        buffer.reserve(BUFFER_SIZE);
-        bool done = false;
-        long count_pruned = 0;
+        Grid g;
+        // Read the entire file into the mega_buffer
+        while (readPacked(file, g)) {
+            buffer.push_back(g);
+        }
+        // std::cout << "Loaded file " << i << std::endl; // Optional progress log
+    }
+    
+    std::cout << "Successfully loaded " << buffer.size() << " grids." << std::endl;
+    std::cout << "Starting parallel processing..." << std::endl;
 
-        while (!done)
-        {
-            buffer.clear();
-            Grid g;
-            while (buffer.size() < BUFFER_SIZE)
-            {
-                if (readPacked(file, g))
-                    buffer.push_back(g);
-                else
-                {
-                    done = true;
-                    break;
-                }
-            }
-            if (buffer.empty())
-                break;
+    long total_pruned = 0;
 
-#pragma omp parallel for reduction(+ : count_pruned)
+#pragma omp parallel for schedule(dynamic, 1) reduction(+ : total_pruned )
             for (size_t k = 0; k < buffer.size(); ++k)
             {
                 const Grid &grid = buffer[k];
@@ -251,33 +191,37 @@ void Searcher::search()
                 if (minClues_bands > CLUE_LIMIT ||
                     minClues_stacks > CLUE_LIMIT)
                 {
-                    count_pruned++;
+                    total_pruned++;
                     continue;
                 }
+
+                auto start_Grid= std::chrono::high_resolution_clock::now();
 
                 std::vector<UnavoidableSet> uas;
                 get_Unavoidables(grid, uas);
 
-                if(get_max_Clique(uas)>CLUE_LIMIT){
-                    count_pruned++;
-                    continue;
+                if (!Minimal_Hitting_Set(uas, grid))
+                {
+                  auto end_Grid = std::chrono::high_resolution_clock::now();
+                  std::chrono::duration<double> diff = end_Grid - start_Grid;
+                  std::cout<< "Time to reject a Grid "<<diff.count()<<std::endl; 
+
+                    total_pruned++;
+                    continue;  
                 }
-                if (Minimal_Hitting_Set(uas, grid)) {
+                auto end_Grid = std::chrono::high_resolution_clock::now();
+                std::chrono::duration<double> diff = end_Grid - start_Grid;
+                std::cout<< "Found a 17 Sudoku Time " <<diff.count()<<std::endl;
 
-                                // Wenn wir hier landen, wurde ein 17er gefunden und verifiziert!
-                                // Zähler thread-safe erhöhen:
-                                #pragma omp atomic
-                                total_17_found++;
-
-                            }
+                 #pragma omp critical
+                {
+                    std::cout << "Candidate found at index " << k << std::endl;
+                }
             }
+
+            std::cout << "Search Complete." << std::endl;
+            std::cout << "Total pruned: " << total_pruned << std::endl;
         }
-        total_pruned += count_pruned;
-        std::cout << "File " << i << " Pruned: " << count_pruned << std::endl;
-        std::cout << "-----------------------------" << std::endl;
-    }
-    std::cout << "Total pruned: " << total_pruned << std::endl;
-}
 
 void Searcher::extractBand(const Grid &g, int bandIdx, Band &out) const
 {
@@ -366,11 +310,18 @@ bool Searcher::readPacked(std::ifstream &in, Grid &g)
     return true;
 }
 
-int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet>& uas, const Grid& original_grid)
+int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas, const Grid &original_grid)
 {
-    UnavoidableSet current_clues;
-    // Grid weitergeben
-    if (solve_mhs_recursive(uas, current_clues, 0, original_grid)) {
+    UnavoidableSet current_clues,dead_clues;
+    std::vector<UnavoidableSet> cliques_size_2;
+    std::vector<UnavoidableSet> cliques_size_3;
+    std::vector<UnavoidableSet> cliques_size_4;
+    std::vector<UnavoidableSet> cliques_size_5;
+
+    generateCliques(uas, cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5);
+    
+    if (solve_mhs_recursive(uas, current_clues,dead_clues,0, original_grid, cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5))
+    {
         return 1;
     }
     return 0;
@@ -386,50 +337,83 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
                                std::vector<UnavoidableSet> &cliques_size_4,
                                std::vector<UnavoidableSet> &cliques_size_5)
 {
-    size_t n = 60; // Sichere untergrenze
-    for (size_t i = 0; i < n; ++i)
+    // std::cout << "Uas.size(): " << uas.size() << std::endl;
+
+    cliques_size_2.clear();
+    cliques_size_3.clear();
+    cliques_size_4.clear();
+    cliques_size_5.clear();
+
+    // 1. Pre-compute Adjacency List
+    // adjacency[i] contains all 'uas[j]' (where j > i) that are disjoint from uas[i].
+    
+    std::vector<std::vector<size_t>> adjacency(uas.size());
+    
+    for (size_t i = 0; i < uas.size(); ++i)
     {
-
-        for (size_t j = i + 1; j < n; ++j)
+        for (size_t j = i + 1; j < uas.size(); ++j)
         {
-
-            // Check if uas[i] and uas[j] are disjoint
             if (uas[i].isDisjointFrom(uas[j]))
             {
+                adjacency[i].push_back(j);
+            }
+        }
+    }
 
-                // Combine them into a single "Degree 2" set
-                UnavoidableSet c2 = uas[i].Union(uas[j]);
+    //Start index aus dem Paper
+    size_t start = 27;
+    const size_t MAX_CLIQUES = 32768;
+
+    for (size_t i = start; i < uas.size(); ++i)
+    {
+        // Early exit if all vectors are full
+        if (cliques_size_2.size() >= MAX_CLIQUES && cliques_size_3.size() >= MAX_CLIQUES &&
+            cliques_size_4.size() >= MAX_CLIQUES && cliques_size_5.size() >= MAX_CLIQUES)
+        {
+            break;
+        }
+
+        // Iterate over pre-calculated disjoint candidates for 'i'
+        for (size_t j : adjacency[i])
+        {
+            UnavoidableSet c2 = uas[i].Union(uas[j]);
+
+            if (cliques_size_2.size() < MAX_CLIQUES)
+            {
                 cliques_size_2.push_back(c2);
+            }
 
-                // 3. Loop k: Third element (Starts at j+1)
-                for (size_t k = j + 1; k < n; ++k)
+            for (size_t k : adjacency[j])
+            {
+                // Verify k is also disjoint from i (candidate must be a mutual neighbor)
+                if (c2.isDisjointFrom(uas[k])) 
                 {
+                    UnavoidableSet c3 = c2.Union(uas[k]);
 
-                    // If k is disjoint from (i U j), its disjoint from both i and j.
-                    if (c2.isDisjointFrom(uas[k]))
+                    if (cliques_size_3.size() < MAX_CLIQUES)
                     {
-
-                        // FOUND SIZE 3 CLIQUE
-                        UnavoidableSet c3 = c2.Union(uas[k]);
                         cliques_size_3.push_back(c3);
+                    }
 
-                        for (size_t l = k + 1; l < n; ++l)
+                    for (size_t l : adjacency[k])
+                    {
+                        if (c3.isDisjointFrom(uas[l]))
                         {
-                            if (c3.isDisjointFrom(uas[l]))
+                            UnavoidableSet c4 = c3.Union(uas[l]);
+
+                            if (cliques_size_4.size() < MAX_CLIQUES)
                             {
-
-                                // FOUND SIZE 4 CLIQUE
-                                UnavoidableSet c4 = c3.Union(uas[l]);
                                 cliques_size_4.push_back(c4);
+                            }
 
-                                // 5. Loop m: Fifth element
-                                for (size_t m = l + 1; m < n; ++m)
+                            for (size_t m : adjacency[l])
+                            {
+                                if (c4.isDisjointFrom(uas[m]))
                                 {
-                                    if (c4.isDisjointFrom(uas[m]))
-                                    {
+                                    UnavoidableSet c5 = c4.Union(uas[m]);
 
-                                        // FOUND SIZE 5 CLIQUE
-                                        UnavoidableSet c5 = c4.Union(uas[m]);
+                                    if (cliques_size_5.size() < MAX_CLIQUES)
+                                    {
                                         cliques_size_5.push_back(c5);
                                     }
                                 }
@@ -441,7 +425,6 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
         }
     }
 }
-
 /*
  * REKURSIVER BACKTRACKING SOLVER
  * Strategie:
@@ -450,47 +433,136 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
  * Wenn (aktuelle_hinweise + nötige_hinweise > 17), abbrechen.
  * 3. Branching: Probiere für jede Zelle im Ziel-Set, sie als Hinweis hinzuzufügen.
  */
-bool Searcher::solve_mhs_recursive(const std::vector<UnavoidableSet>& uas,
+bool Searcher::solve_mhs_recursive(const std::vector<UnavoidableSet> &uas,
                                    UnavoidableSet current_clues,
+                                   UnavoidableSet dead_clues,
                                    int count,
-                                   const Grid& original_grid) // <--- NEU
+                                   const Grid &original_grid,
+                                   std::vector<UnavoidableSet> &cliques_size_2,
+                                   std::vector<UnavoidableSet> &cliques_size_3,
+                                   std::vector<UnavoidableSet> &cliques_size_4,
+                                   std::vector<UnavoidableSet> &cliques_size_5)
 {
-    // --- 1. Target Selection ---
+
+    // Cliquen Check zum vorzeitigen Prunen
+    /*
+    Wenn k Clues gesetz wurden und es noch ein Clique der Größe m sodass
+    k+m=18 dann benötigt wir mehr als 17 Hinweise
+    */
+
+    //Condition wenn 18 Clues gesetzt wurden
+    if (count > 17) {
+        return false; 
+    }
+
+    if (current_clues.size() == 13)
+    {
+        for (auto cl5 : cliques_size_5)
+        {
+            if (cl5.isDisjointFrom(current_clues))
+            {
+                return false;
+            }
+        }
+    }
+    if (current_clues.size() == 14)
+    {
+        for (auto cl4 : cliques_size_4)
+        {
+            if (cl4.isDisjointFrom(current_clues))
+            {
+                return false;
+            }
+        }
+    }
+    if (current_clues.size() == 15)
+    {
+        for (auto cl3 : cliques_size_3)
+        {
+            if (cl3.isDisjointFrom(current_clues))
+            {
+                return false;
+            }
+        }
+    }
+    if (current_clues.size() == 16)
+    {
+        for (auto cl2 : cliques_size_2)
+        {
+            if (cl2.isDisjointFrom(current_clues))
+            {
+                return false;
+            }
+        }
+    }
+
+    // --- 1. Target Selection mit Dead Clues ---
     int target_idx = -1;
-    for (size_t i = 0; i < uas.size(); ++i) {
-        if (uas[i].isDisjointFrom(current_clues)) {
-            target_idx = i;
-            break;
+    int min_effective_size = 999;
+    for (size_t i = 0; i < uas.size(); ++i)
+    {
+        if (uas[i].isDisjointFrom(current_clues))
+        {
+
+            // Dead Clue Vector target selection
+            if (count < 12)
+            {
+                int eff_size=uas[i].EffectiveSize(dead_clues);
+                if (eff_size == 0)
+                {
+                    return false;
+                }
+
+                if (eff_size==1)
+                {
+                    target_idx = i;
+                    break;
+                }
+
+                if (eff_size < min_effective_size) {
+                    min_effective_size = eff_size;
+                    target_idx = i;
+                }
+            }
+            else{
+
+                if (uas[i].EffectiveSize(dead_clues) == 0)
+                {
+                    return false;
+                }
+
+                target_idx = i;
+                break;
+            }
         }
     }
 
     // --- BASISFALL & VERIFIKATION ---
     // Wenn target_idx == -1, haben wir alle bekannten Sets getroffen.
     // JETZT müssen wir prüfen, ob das Sudoku wirklich eindeutig ist.
-    if (target_idx == -1) {
-
+    if (target_idx == -1)
+    {
         int verify_grid[81];
-        // Grid rekonstruieren: Nur die gesetzten Hinweise übernehmen
-        current_clues.ForEachCell([&](int idx){
-            verify_grid[idx] = original_grid[idx];
-        });
-
         // Alle anderen Zellen auf 0 setzen (die ForEachCell oben erwischt nur die Clues)
         // Besserer Weg: Erst alles 0, dann füllen.
         std::fill(std::begin(verify_grid), std::end(verify_grid), 0);
 
-        current_clues.ForEachCell([&](int idx){
+        current_clues.ForEachCell([&](int idx)
+                                  {
             // Hier passiert die Magie: Wir holen den echten Wert (1-9) aus dem original_grid
-            verify_grid[idx] = original_grid[idx];
-        });
+            verify_grid[idx] = original_grid[idx]; });
 
         // Der entscheidende Check:
-        if (solve_count(verify_grid) == 1) {
+        
+        if (solve_count(verify_grid) == 1)
+        {
             #pragma omp critical
             {
-                std::cout << "FOUND 17-CLUE SUDOKU!" << std::endl;
+                total_found++;
+                std::cout << "FOUND 17-CLUE SUDOKU!" <<"Found "<<total_found<<"/49158"<< std::endl;
                 // Ausgabe des Grids zur späteren Analyse
-                for(int k=0; k<81; k++) std::cout << verify_grid[k] << "";
+                for (int k = 0; k < 81; k++)
+                    std::cout << verify_grid[k] << "";
                 std::cout << std::endl;
             }
             return true; // ECHTER Erfolg
@@ -498,33 +570,58 @@ bool Searcher::solve_mhs_recursive(const std::vector<UnavoidableSet>& uas,
 
         return false; // Falscher Alarm (Hitting Set passt, aber Sudoku hat 2 Lösungen)
     }
-
-    // --- 2. Pruning ---
-    int needed = 0;
-    UnavoidableSet conflict_mask;
-    for (size_t i = target_idx; i < uas.size(); ++i) {
-        if (uas[i].isDisjointFrom(current_clues)) {
-            if (uas[i].isDisjointFrom(conflict_mask)) {
-                needed++;
-                conflict_mask = conflict_mask.Union(uas[i]);
+    
+    /*
+    //Vorest auskommentiert weil schon die vorberechneten Cliquen zum prunen benutzt werden
+        // --- 2. Pruning ---
+        int needed = 0;
+        UnavoidableSet conflict_mask;
+        for (size_t i = target_idx; i < uas.size(); ++i)
+        {
+            if (uas[i].isDisjointFrom(current_clues))
+            {
+                if (uas[i].isDisjointFrom(conflict_mask))
+                {
+                    needed++;
+                    conflict_mask = conflict_mask.Union(uas[i]);
+                }
             }
         }
-    }
 
-    if (count + needed > CLUE_LIMIT) return false;
-
-    // --- 3. Branching ---
+        if (count + needed > CLUE_LIMIT){
+             return false;
+        }
+    */
+   
+    // --- 3. Branching mit Dead Clues ---
     bool found = false;
-    uas[target_idx].ForEachCell([&](int cell_index) {
+    uas[target_idx].ForEachCell([&](int cell_index)
+    {
         if (found) return;
+
+        // DEAD CLUE CHECK:
+        if (dead_clues.HasClue(cell_index)) {
+            return;
+        }
 
         UnavoidableSet next_clues = current_clues;
         next_clues.AddClue(cell_index);
 
-        // Grid weiterreichen!
-        if (solve_mhs_recursive(uas, next_clues, count + 1, original_grid)) {
+        UnavoidableSet next_dead_clues = dead_clues;
+        
+        // This forces the "Canonical Ordering" (we only find {A, B}, never {B, A}).
+        uas[target_idx].ForEachCell([&](int sibling) {
+             if (sibling < cell_index) { 
+                 next_dead_clues.AddClue(sibling);
+             }
+        });
+
+        // Recurse
+        if (solve_mhs_recursive(uas, next_clues, next_dead_clues,count + 1, original_grid, 
+                                cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5)) 
+        {
             found = true;
-        }
+        } 
     });
 
     return found;
