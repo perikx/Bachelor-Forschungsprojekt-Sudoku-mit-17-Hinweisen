@@ -1,5 +1,6 @@
 #include "17_Clue_Searcher.hpp"
 #include <omp.h>
+#include <chrono>
 
 const int BAND_OFFSETS[3] = {0, 27, 54};
 const int BUFFER_SIZE = 50000;
@@ -181,14 +182,29 @@ std::vector<UnavoidableSet> Searcher::get_small_Uas(std::vector<UnavoidableSet> 
     return small_uas;
 }
 
+bool Searcher::has_unhit_clique(const std::vector<UnavoidableSet>& cliques, const UnavoidableSet& current_clues) const
+{
+    for (const auto& c : cliques)
+    {
+        if (c.isDisjointFrom(current_clues))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 // --- SEARCH ---
 void Searcher::search()
 {
     std::cout << "Starting Full Search..." << std::endl;
     long total_pruned = 0;
+    long total_17_found = 0;
+    long total_processed = 0;
+    auto last_report = std::chrono::steady_clock::now();
 
     std::cout << "Hardware Concurrency: " << omp_get_max_threads() << " Threads" << std::endl;
-    for (int i = 342; i < 416; ++i)
+    for (int i = 342; i <= 416; ++i)
     {
         std::string filename = "solutions_band_" + std::to_string(i) + ".bin";
         std::ifstream file(filename, std::ios::binary);
@@ -216,6 +232,10 @@ void Searcher::search()
             }
             if (buffer.empty())
                 break;
+
+            if (total_processed == 0) {
+                std::cout << "Full search gestartet: erstes Grid wird jetzt untersucht." << std::endl;
+            }
 
 #pragma omp parallel for reduction(+ : count_pruned)
             for (size_t k = 0; k < buffer.size(); ++k)
@@ -267,9 +287,15 @@ void Searcher::search()
                                 // Wenn wir hier landen, wurde ein 17er gefunden und verifiziert!
                                 // Zähler thread-safe erhöhen:
                                 #pragma omp atomic
-                                total_17_found++;
+                            total_17_found++;
 
                             }
+            }
+            total_processed += static_cast<long>(buffer.size());
+            auto now = std::chrono::steady_clock::now();
+            if (now - last_report >= std::chrono::seconds(30)) {
+                std::cout << "Processed grids: " << total_processed << std::endl;
+                last_report = now;
             }
         }
         total_pruned += count_pruned;
@@ -277,6 +303,7 @@ void Searcher::search()
         std::cout << "-----------------------------" << std::endl;
     }
     std::cout << "Total pruned: " << total_pruned << std::endl;
+    std::cout << "Total 17 found: " << total_17_found << std::endl;
 }
 
 void Searcher::extractBand(const Grid &g, int bandIdx, Band &out) const
@@ -369,8 +396,22 @@ bool Searcher::readPacked(std::ifstream &in, Grid &g)
 int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet>& uas, const Grid& original_grid)
 {
     UnavoidableSet current_clues;
+    std::vector<UnavoidableSet> cliques_size_2;
+    std::vector<UnavoidableSet> cliques_size_3;
+    std::vector<UnavoidableSet> cliques_size_4;
+    std::vector<UnavoidableSet> cliques_size_5;
+    
+    generateCliques(uas, cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5);
+
     // Grid weitergeben
-    if (solve_mhs_recursive(uas, current_clues, 0, original_grid)) {
+    if (solve_mhs_recursive(uas,
+                            cliques_size_2,
+                            cliques_size_3,
+                            cliques_size_4,
+                            cliques_size_5,
+                            current_clues,
+                            0,
+                            original_grid)) {
         return 1;
     }
     return 0;
@@ -386,7 +427,7 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
                                std::vector<UnavoidableSet> &cliques_size_4,
                                std::vector<UnavoidableSet> &cliques_size_5)
 {
-    size_t n = 60; // Sichere untergrenze
+    size_t n = std::min<size_t>(uas.size(), 60);
     for (size_t i = 0; i < n; ++i)
     {
 
@@ -451,6 +492,10 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
  * 3. Branching: Probiere für jede Zelle im Ziel-Set, sie als Hinweis hinzuzufügen.
  */
 bool Searcher::solve_mhs_recursive(const std::vector<UnavoidableSet>& uas,
+                                   const std::vector<UnavoidableSet>& cliques_size_2,
+                                   const std::vector<UnavoidableSet>& cliques_size_3,
+                                   const std::vector<UnavoidableSet>& cliques_size_4,
+                                   const std::vector<UnavoidableSet>& cliques_size_5,
                                    UnavoidableSet current_clues,
                                    int count,
                                    const Grid& original_grid) // <--- NEU
@@ -462,6 +507,19 @@ bool Searcher::solve_mhs_recursive(const std::vector<UnavoidableSet>& uas,
             target_idx = i;
             break;
         }
+    }
+
+    if (count >= 12 && has_unhit_clique(cliques_size_5, current_clues)) {
+        return false;
+    }
+    if (count >= 13 && has_unhit_clique(cliques_size_4, current_clues)) {
+        return false;
+    }
+    if (count >= 14 && has_unhit_clique(cliques_size_3, current_clues)) {
+        return false;
+    }
+    if (count >= 15 && has_unhit_clique(cliques_size_2, current_clues)) {
+        return false;
     }
 
     // --- BASISFALL & VERIFIKATION ---
@@ -522,7 +580,14 @@ bool Searcher::solve_mhs_recursive(const std::vector<UnavoidableSet>& uas,
         next_clues.AddClue(cell_index);
 
         // Grid weiterreichen!
-        if (solve_mhs_recursive(uas, next_clues, count + 1, original_grid)) {
+        if (solve_mhs_recursive(uas,
+                                cliques_size_2,
+                                cliques_size_3,
+                                cliques_size_4,
+                                cliques_size_5,
+                                next_clues,
+                                count + 1,
+                                original_grid)) {
             found = true;
         }
     });

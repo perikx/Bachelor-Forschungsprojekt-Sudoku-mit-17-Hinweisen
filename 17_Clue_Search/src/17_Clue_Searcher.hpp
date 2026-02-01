@@ -56,6 +56,15 @@ private:
    // Blueprints für Unavoidable Sets
    void get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas);
 
+   bool has_unhit_clique(const std::vector<UnavoidableSet>& cliques, const UnavoidableSet& current_clues) const;
+
    // Neue rekursive Hilfsfunktion für den Solver
-   bool solve_mhs_recursive(const std::vector<UnavoidableSet>& uas, UnavoidableSet current_clues, int count, const Grid& original_grid);
+   bool solve_mhs_recursive(const std::vector<UnavoidableSet>& uas,
+                            const std::vector<UnavoidableSet>& cliques_size_2,
+                            const std::vector<UnavoidableSet>& cliques_size_3,
+                            const std::vector<UnavoidableSet>& cliques_size_4,
+                            const std::vector<UnavoidableSet>& cliques_size_5,
+                            UnavoidableSet current_clues,
+                            int count,
+                            const Grid& original_grid);
 };
