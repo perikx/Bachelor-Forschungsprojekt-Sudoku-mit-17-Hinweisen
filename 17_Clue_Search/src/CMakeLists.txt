@@ -18,6 +18,7 @@ set(SOURCES
     Unavoidables_In_Band.cpp
     17_Clue_Searcher.cpp
     Uavsets.cpp
+    unique.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../ED_Generator/src/First_Band_Generator.cpp
 )
 
@@ -39,7 +40,7 @@ else()
 endif()
 
 #Für solver
-add_executable(solver solver.cpp)
+add_executable(solver unique.cpp solver.cpp)
 
 if(MSVC)
     target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX2)

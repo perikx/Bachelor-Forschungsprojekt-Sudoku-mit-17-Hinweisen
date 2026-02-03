@@ -36,7 +36,7 @@ struct UnavPat
    };
 
 
-struct alignas(16) UnavoidableSet {
+struct UnavoidableSet {
     // bits[0] holds indices 0-63
     // bits[1] holds indices 64-127 (we only use up to 80)
     uint64_t bits[2] = {0, 0}; 
@@ -66,7 +66,7 @@ struct alignas(16) UnavoidableSet {
     int EffectiveSize(const UnavoidableSet& dead_clues) const {
         uint64_t eff0 = bits[0] & ~dead_clues.bits[0];
         uint64_t eff1 = bits[1] & ~dead_clues.bits[1];
-        return __builtin_popcount(eff0) + __builtin_popcount(eff1);
+        return __builtin_popcountll(eff0) + __builtin_popcountll(eff1);
     }
 
     //fürs sortieren
@@ -78,7 +78,7 @@ struct alignas(16) UnavoidableSet {
     }
 
     int size() const {
-        return __builtin_popcount(bits[0]) + __builtin_popcount(bits[1]);
+        return __builtin_popcountll(bits[0]) + __builtin_popcountll(bits[1]);
     }
 
     //Um duplikate zu prunen
