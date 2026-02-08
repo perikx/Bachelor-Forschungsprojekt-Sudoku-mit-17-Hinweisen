@@ -3,6 +3,7 @@
 #include <string>
 #include <algorithm>
 #include <fstream>
+#include <chrono>
 
 extern int GetNumberOfCompletionsOfPuzzle( char const* puzzle );
 
@@ -21,6 +22,8 @@ int main() {
     long long multiple_solutions = 0;
     long long no_solution = 0;
     long long errors = 0;
+   
+    auto start = std::chrono::high_resolution_clock::now();
 
     std::cout << "Validating puzzles..." << std::endl;
 
@@ -68,6 +71,13 @@ int main() {
     std::cout << "Invalid (Multiple Solutions): " << multiple_solutions << std::endl;
     std::cout << "Invalid (No Solution): " << no_solution << std::endl;
     std::cout << "Solver Errors (-1): " << errors << std::endl;
+
+    auto end= std::chrono::high_resolution_clock::now();
+
+    std::chrono::duration<double> diff =end-start;
+
+     std::cout<<"Time Elapsed: "<< diff.count() <<std::endl;
+
 
     // Return 0 if all puzzles were valid, 1 otherwise
     if (valid_unique == total_processed && total_processed > 0) {

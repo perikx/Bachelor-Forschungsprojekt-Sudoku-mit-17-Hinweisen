@@ -11,14 +11,9 @@ Searcher::Searcher() {}
 extern bool GetTwoDifferentSolutions(char const *puzzle, Grid &out1, Grid &out2);
 extern int GetNumberOfCompletionsOfPuzzle(char const *puzzle);
 
-
-/*
-
-
-*/
 char const *Searcher::grid_to_char(const Grid &g) const
 {
-    static thread_local char buffer[81];
+    static thread_local char buffer[82];
 
     // Convert integer 0-9 to ASCII '0'-'9'
     for (int i = 0; i < 81; ++i)
@@ -26,7 +21,11 @@ char const *Searcher::grid_to_char(const Grid &g) const
         buffer[i] = g[i] + '0';
     }
 
+    //War zum testen um zu sehen ob der solver funktioniert
+    //const char* valid_puzz_17="000000000000000001000002030000003020001040000005000060030000004070080009620007000";
+
     buffer[81] = '\0';
+    //return valid_puzz_17;
     return buffer;
 }
 
@@ -49,15 +48,20 @@ void Searcher::get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &u
     FindUnavoidableSetsUsingOneBand(grid_t.data(), uas, true);
     FindUnavoidableSetsUsingTwoOrMoreBands(grid_t.data(), uas, true);
 
-    if (!uas.empty())
-    {
-        std::sort(uas.begin(), uas.end(), [](const UnavoidableSet &a, const UnavoidableSet &b)
-                  {
-            if (a.size() != b.size()) 
-                return a.size() < b.size();
-            return a < b; });
+    
 
-        auto last = std::unique(uas.begin(), uas.end());
+if (!uas.empty())
+    {
+        // Sort by size then bits
+        std::sort(uas.begin(), uas.end(), [](const UnavoidableSet &a, const UnavoidableSet &b) {
+            int sizeA = a.size();
+            int sizeB = b.size();
+            if (sizeA != sizeB) return sizeA < sizeB;
+            return a < b;
+        });
+
+        //Remove duplicates
+        auto last = std::unique(uas.begin(), uas.end()); 
         uas.erase(last, uas.end());
     }
     else
@@ -94,7 +98,7 @@ void Searcher::search()
     // Optional: Reserve memory to avoid reallocations.
     buffer.reserve(200000);
 
-    int start = -1;
+    int start = 390;
     int ende = 415;
 
     std::cout << "Loading files " << start << " - " << ende << " into memory" << std::endl;
@@ -161,7 +165,7 @@ void Searcher::search()
         }
 
         // --- 2. Heavy Processing & Timing ---
-        auto start_Grid = std::chrono::high_resolution_clock::now();
+        auto global_start_time = std::chrono::high_resolution_clock::now();
 
         std::vector<UnavoidableSet> uas;
         get_Unavoidables(grid, uas);
@@ -169,33 +173,21 @@ void Searcher::search()
         // Perform the search
         bool found = Minimal_Hitting_Set(uas, grid);
 
-        auto end_Grid = std::chrono::high_resolution_clock::now();
-
-        auto duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end_Grid - start_Grid).count();
-
-        total_duration_ms += duration_ms;
         size_t current_count = ++processed_count;
 
-        if (current_count <= 10 || current_count % 1 == 0)
+        if (current_count <= 10 || current_count % 10000 == 0)
         {
-            double avg_sec = (double)total_duration_ms.load() / current_count / 1000.0;
+           // 2. Calculate Elapsed Wall Time
+        auto now = std::chrono::high_resolution_clock::now();
+        auto elapsed_global_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - global_start_time).count();
+        
+        // 3. Calculate Effective Average (Wall Time / Count)
+        double avg_sec = (double)elapsed_global_ms / current_count / 1000.0;
 
 #pragma omp critical(logging)
             {
-                std::cout << "Processed " << current_count << "/" << buffer.size()
-                          << " grids. Avg Time: " << avg_sec << "s per grid." << std::endl;
-            }
-        }
-
-        if (!found)
-        {
-            total_pruned++;
-        }
-        else
-        {
-#pragma omp critical(logging)
-            {
-                std::cout << "FOUND 17-CLUE SUDOKU! Time: " << (duration_ms / 1000.0) << "s" << std::endl;
+               std::cout << "Processed " << current_count << "/" << buffer.size()
+                      << " grids. Avg Time (Effective): " << avg_sec << "s per grid." << std::endl;
             }
         }
     }
@@ -722,18 +714,28 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     // --- BASISFALL & VERIFIKATION ---
     // Wenn target_idx == -1 && count==17, haben wir alle bekannten Sets getroffen mit 17 Hinweisen
     if (target_idx == -1)
-    {
+    {   
+         Grid verify_grid;
+         std::fill(std::begin(verify_grid), std::end(verify_grid), 0);
+
+        current_clues.ForEachCell([&](int idx) { verify_grid[idx] = original_grid[idx]; });
+
+        int thread_id=omp_get_thread_num();
+
+        #pragma omp critical 
+        {
+            std::cout<<"Thread: "<<thread_id<<"\t";
+           for (int i = 0; i < 81; ++i)
+                        std::cout << (int)verify_grid[i];
+                    std::cout << std::endl;
+        }
+
         // Wenn wir alle Sets getrtoffen Haben mit 17 Clues, lösung an den solver weitergeben
         if (count == CLUE_LIMIT)
         {
-            Grid verify_grid;
-            std::fill(std::begin(verify_grid), std::end(verify_grid), 0);
-
-            current_clues.ForEachCell([&](int idx)
-                                      { verify_grid[idx] = original_grid[idx]; });
-
+           
             int solutions = GetNumberOfCompletionsOfPuzzle(grid_to_char(verify_grid));
-            // std::cout<<"num of solutions" << solutions<<std::endl;
+            //std::cout<<"num of solutions" << solutions<<std::endl;
 
             // Eindeutigkeit Checken
             if (solutions == 1)
@@ -751,8 +753,6 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             }
             else if (solutions == 2)
             {
-                // std::cout<<"Alle Sets getroffen mit 17 Hinweisen aber 2 Lösungen"<<std::endl;
-                //  Bei 2 versch. Lösungen verwerfen
                 return false;
             }
         }
@@ -773,6 +773,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
                 // Prepare next recursion
                 UnavoidableSet next_clues = current_clues;
                 next_clues.AddClue(cell);
+                //std::cout<<"Cell added to Clues"<<cell<<std::endl;
 
                 // Update dead clues
                 UnavoidableSet next_dead_clues = dead_clues;
@@ -824,20 +825,20 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
         UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
 
 
-        Hitting_Vector next_uas_state = uas_state;
-        next_uas_state.bitwise_OR(uas_state, ctx.uas_masks[cell_index]);
+        Hitting_Vector next_uas_state;
+        next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
 
-        Hitting_Vector next_c2_state = c2_state;
-        next_c2_state.bitwise_OR(c2_state, ctx.c2_masks[cell_index]);
+        Hitting_Vector next_c2_state;
+        next_c2_state.clone_and_or(c2_state, ctx.c2_masks[cell_index]);
 
-        Hitting_Vector next_c3_state = c3_state;
-        next_c3_state.bitwise_OR(c3_state, ctx.c3_masks[cell_index]);
+        Hitting_Vector next_c3_state;
+        next_c3_state.clone_and_or(c3_state, ctx.c3_masks[cell_index]);
 
-        Hitting_Vector next_c4_state = c4_state;
-        next_c4_state.bitwise_OR(c4_state, ctx.c4_masks[cell_index]);
+        Hitting_Vector next_c4_state;
+        next_c4_state.clone_and_or(c4_state, ctx.c4_masks[cell_index]);
 
-        Hitting_Vector next_c5_state = c5_state;
-        next_c5_state.bitwise_OR(c5_state, ctx.c5_masks[cell_index]);
+        Hitting_Vector next_c5_state;
+        next_c5_state.clone_and_or(c5_state, ctx.c5_masks[cell_index]);
 
         if (solve_mhs_recursive(ctx, 
                                 next_uas_state, next_c2_state, next_c3_state, next_c4_state, next_c5_state,

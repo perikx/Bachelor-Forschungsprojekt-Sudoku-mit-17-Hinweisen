@@ -52,7 +52,6 @@ struct Hitting_Vector{
         this->chunks_used = source.chunks_used;
         
         // Only process the active chunks.
-        // This is the single biggest performance gain (~20KB -> ~200 Bytes copy).
         for (int i = 0; i < chunks_used; ++i) {
             this->data[i] = source.data[i] | mask.data[i];
         }
