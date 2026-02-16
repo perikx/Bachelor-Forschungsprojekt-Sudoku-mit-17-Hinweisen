@@ -760,8 +760,13 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
             return;
         }
 
-       branch++;
-       auto t0 = std::chrono::high_resolution_clock::now();
+        static thread_local long long sum_construct = 0;
+        static thread_local long long sum_calc = 0;
+        static thread_local long long sum_rest = 0;
+        static thread_local long long sum_total = 0;
+
+        branch++;
+        auto t0 = std::chrono::high_resolution_clock::now();
 
         // --- PHASE 1: KONSTRUKTION (Allocation / Default Constructor) ---
         // Wir deklarieren hier nur. Wenn der Default-Konstruktor teuer ist (z.B. Nullen des Arrays), sehen wir das hier.
@@ -793,23 +798,38 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
         // 4. Ende
         auto t3 = std::chrono::high_resolution_clock::now();
 
+        // --- ZEITEN AUFSUMMIEREN ---
+        // Wir casten direkt zu int64 (nanoseconds), um Overhead gering zu halten
+        sum_construct += (t1 - t0).count(); // raw ticks (meist ns)
+        sum_calc += (t2 - t1).count();
+        sum_rest += (t3 - t2).count();
+        sum_total += (t3 - t0).count();
+
         // Logging (alle 100.000 Branches)
         if (branch % 100000 == 0)
         {
-            auto dur_construct = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
-            auto dur_calc      = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
-            auto dur_rest      = std::chrono::duration_cast<std::chrono::nanoseconds>(t3 - t2).count();
-            auto dur_total     = std::chrono::duration_cast<std::chrono::nanoseconds>(t3 - t0).count();
+             // Durchschnitt berechnen: Summe / Anzahl
+        double avg_construct = (double)sum_construct / 100000.0;
+        double avg_calc      = (double)sum_calc      / 100000.0;
+        double avg_rest      = (double)sum_rest      / 100000.0;
+        double avg_total     = (double)sum_total     / 100000.0;
 
-            #pragma omp critical(logging)
-            {
-                std::cout << "T" << omp_get_thread_num()
-                          << " | Tot: " << dur_total << "ns"
-                          << " | Const: " << dur_construct << "ns"  // Zeit für V_UAS next_uas_state;
-                          << " | Calc: "  << dur_calc << "ns"       // Zeit für clone_and_or
-                          << " | Rest: "  << dur_rest << "ns"
-                          << std::endl;
-            }
+        #pragma omp critical(logging)
+        {
+            std::cout << "T" << omp_get_thread_num() 
+                      << " | Avg Total: " << avg_total << " ns"
+                      << " | Avg Const: " << avg_construct << " ns"
+                      << " | Avg Calc: "  << avg_calc << " ns"
+                      << " | Avg Rest: "  << avg_rest << " ns"
+                      << std::endl;
+        }
+
+        // Reset für die nächsten 100k
+        sum_construct = 0;
+        sum_calc = 0;
+        sum_rest = 0;
+        sum_total = 0;
+
         }
 
         // --- RECURSE ---
