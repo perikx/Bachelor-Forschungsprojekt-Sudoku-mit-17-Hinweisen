@@ -16,53 +16,67 @@
 #include <set>
 #include <chrono>
 #include <atomic>
+#include <immintrin.h>
 
-/* * STRUCT: Hitting_Vector
+
+/* * STRUCT: Hitting_Vector (Templated)
  * ----------------------
- * Es speichert für jedes Unavoidable Set ein einziges Bit (0 = nicht getroffen, 1 = getroffen).
+ * Stores a single bit for each Unavoidable Set (0 = not hit, 1 = hit).
  * Wenn wir 2000 Sets haben, nutzen wir ca. 32 Chunks à 64 Bit.
  */
-struct Hitting_Vector{
-   // Max bits needed for cliques (32768) / 64 = 512 chunks.
-    // 512 * 8 bytes = 4KB. Safe for stack.
-    static constexpr int MAX_CHUNKS = 512; 
+template <int MAX_BITS>
+struct alignas(32) Hitting_Vector {
+    // Calculate exact number of 64-bit chunks needed at compile time.
+    // e.g., 128 bits -> 2 chunks. 1536 bits -> 24 chunks.
+    static constexpr int MAX_CHUNKS = (MAX_BITS + 63) / 64;
     
     std::array<uint64_t, MAX_CHUNKS> data; 
     int chunks_used = 0; 
-    int bit_count=0;
+    int bit_count = 0;
 
     void init(int n) {
-        // Just calculate how much of the array we use
-        bit_count=n;
+        if (n > MAX_BITS) {
+            std::cerr << "Error: Size " << n << " exceeds capacity of Hitting_Vec" << MAX_BITS << std::endl;
+            std::terminate();
+        }
+
+        bit_count = n;
         chunks_used = (n + 63) / 64;
+
         // Reset only used parts to 0
         if (chunks_used > 0) {
             std::memset(data.data(), 0, chunks_used * sizeof(uint64_t));
         }
-        // Safety check
-        if (chunks_used > MAX_CHUNKS) {
-            std::cerr << "Error: Too many sets for Hitting_Vector!" << std::endl;
-            std::terminate();
-        }
     }
 
-
-    void clone_and_or(const Hitting_Vector& source, const Hitting_Vector& mask) {
-        this->bit_count = source.bit_count;
-        this->chunks_used = source.chunks_used;
+    inline void clone_and_or(const Hitting_Vector& source, const Hitting_Vector& mask) {
+    this->bit_count = source.bit_count;
+    this->chunks_used = source.chunks_used;
+    
+    int i = 0;
+    // 1. MAIN LOOP: Process 4 chunks (256 bits) per iteration
+    // Only run this if we have at least 4 chunks left to process
+    for (; i <= MAX_CHUNKS - 4; i += 4) {
+        // Use loadu (unaligned) to be safe unless you are certain of alignas(32)
+        __m256i v_src = _mm256_loadu_si256((const __m256i*)&source.data[i]);
+        __m256i v_mask = _mm256_loadu_si256((const __m256i*)&mask.data[i]);
         
-        // Only process the active chunks.
-        for (int i = 0; i < chunks_used; ++i) {
-            this->data[i] = source.data[i] | mask.data[i];
-        }
+        // OR the vectors
+        __m256i v_res = _mm256_or_si256(v_src, v_mask);
+        
+        // Store the result
+        _mm256_storeu_si256((__m256i*)&this->data[i], v_res);
     }
 
-    // Since 'data' is a simple array, the default copy constructor 
-    // works instantly (memcpy) without calling malloc.
-    // Hitting_Vector next = current; // Now very fast!
+    // 2. TAIL LOOP: Process remaining chunks (0 to 3 chunks)
+    // AVX cannot handle these without reading out of bounds, so we fall back to scalar
+    for (; i < MAX_CHUNKS; ++i) {
+        this->data[i] = source.data[i] | mask.data[i];
+    }
+}
 
-    void set_bit(int index) {
-        if (index < 0) return;
+   __forceinline void set_bit(int index) {
+        if (index < 0 || index >= bit_count) return;
         data[index / 64] |= (1ULL << (index % 64));
     }
 
@@ -73,9 +87,8 @@ struct Hitting_Vector{
         }
     }
 
-    // Checks if ALL sets are hit (used to detect a solution).
-    // Returns true if every valid bit is 1.
-    bool is_all_ones() const {
+    // Checks if ALL sets are hit (detect solution).
+    __forceinline bool is_all_ones() const {
         if (bit_count == 0) return true;
 
         size_t full_chunks = bit_count / 64;
@@ -95,7 +108,7 @@ struct Hitting_Vector{
         return true;
     }
 
-    // Checks if ANY set is still unhit (used for Pruning/Backtracking).
+    // Checks if ANY set is still unhit (Pruning/Backtracking).
     bool has_unhit_sets() const {
         if (bit_count == 0) return false;
         
@@ -115,12 +128,12 @@ struct Hitting_Vector{
     }
 
     int get_first_unhit_index() const {
-        for (size_t i = 0; i < chunks_used; ++i) {
+        for (int i = 0; i < chunks_used; ++i) {
             uint64_t val = data[i];
             if (val != ~0ULL) { // If not all 1s, there is a 0 here
                 // Invert to find the first 1 (which was a 0)
                 uint64_t inverted = ~val;
-                // Count Trailing Zeros (CTZ) finds the index of the first 1
+                // __builtin_ctzll is GCC/Clang specific. Use std::countr_zero in C++20
                 int bit_idx = __builtin_ctzll(inverted); 
                 int index = i * 64 + bit_idx;
                 if (index < bit_count) return index;
@@ -130,14 +143,12 @@ struct Hitting_Vector{
     }
 
     // Helper: Iterate over ONLY the unhit indices
-    // This skips fully hit blocks (64 sets) instantly.
     template <typename Func>
     void for_each_unhit_index(Func callback) const {
-        for (size_t i = 0; i < chunks_used; ++i) {
+        for (int i = 0; i < chunks_used; ++i) {
             uint64_t val = data[i];
             if (val == ~0ULL) continue; // Skip 64 hit sets in one check!
 
-            // Iterate bits in this chunk
             for (int b = 0; b < 64; ++b) {
                 int index = i * 64 + b;
                 if (index >= bit_count) break;
@@ -151,17 +162,28 @@ struct Hitting_Vector{
     }
 };
 
+// ---------------------------------------------------------
+// Type Aliases as requested
+// ---------------------------------------------------------
 
-//Wrapper für die verschiedenen Variablen die der MHS braucht
+using Hitting_Vec128  = Hitting_Vector<128>;
+using Hitting_Vec384  = Hitting_Vector<384>;
+using Hitting_Vec1280 = Hitting_Vector<1280>;
+using Hitting_Vec1536 = Hitting_Vector<1536>;
+using Hitting_Vec_Max =Hitting_Vector<32768>;
+
+
+template <typename T_UAS, typename T_C2, typename T_C3, typename T_C4, typename T_C5>
 struct SearchContext {
     const std::vector<UnavoidableSet>& uas;
     const std::vector<std::array<UnavoidableSet, 81>>& dead_masks;
     
-    const std::vector<Hitting_Vector>& uas_masks;
-    const std::vector<Hitting_Vector>& c2_masks;
-    const std::vector<Hitting_Vector>& c3_masks;
-    const std::vector<Hitting_Vector>& c4_masks;
-    const std::vector<Hitting_Vector>& c5_masks;
+    // The masks must match the Hitting_Vector types used in the solver
+    const std::vector<T_UAS>& uas_masks;
+    const std::vector<T_C2>&  c2_masks;
+    const std::vector<T_C3>&  c3_masks;
+    const std::vector<T_C4>&  c4_masks;
+    const std::vector<T_C5>&  c5_masks;
 
     const std::vector<UnavoidableSet>& cliques_2;
     const std::vector<UnavoidableSet>& cliques_3;
@@ -195,9 +217,8 @@ private:
     char const* grid_to_char(const Grid& g) const;
 
 
-    int Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas, const Grid &original_grid);
-
-    std::vector<Hitting_Vector> InitHittingVectors(const std::vector<UnavoidableSet>& U);
+int Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas, const Grid &original_grid);
+  
     void PrecomputeDeadMasks(const std::vector<UnavoidableSet>& uas, std::vector<std::array<UnavoidableSet, 81>>& dead_masks);
 
     // generiert Cliquen um Branches im Search Tree früher zu prunen
@@ -207,19 +228,76 @@ private:
                          std::vector<UnavoidableSet> &cliques_size_4,
                          std::vector<UnavoidableSet> &cliques_size_5);
 
-    // Blueprints für Unavoidable Sets
+    // Generiert die Unavoidable Sets
     void get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas);
 
+
+
+    template <typename V_UAS, typename V_C2, typename V_C3, typename V_C4, typename V_C5>
+    bool consolidate_and_solve(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5> &old_ctx,
+                                     UnavoidableSet current_clues,
+                                     UnavoidableSet dead_clues,
+                                     int count,
+                                     const Grid &original_grid);
+
     // Neue rekursive Hilfsfunktion für den Solver
-    bool solve_mhs_recursive (const SearchContext &ctx,
-                                  Hitting_Vector &uas_state,
-                                  Hitting_Vector &c2_state,
-                                  Hitting_Vector &c3_state,
-                                  Hitting_Vector &c4_state,
-                                  Hitting_Vector &c5_state,
-                                  UnavoidableSet current_clues,
-                                  UnavoidableSet dead_clues,
-                                  int count,
-                                  const Grid &original_grid,
-                                  bool consolidated);
+    template <typename V_UAS, typename V_C2, typename V_C3, typename V_C4, typename V_C5>
+    bool solve_mhs_recursive(const  SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5> &ctx,
+                                       V_UAS &uas_state,
+                                       V_C2 &c2_state,
+                                       V_C3 &c3_state,
+                                       V_C4 &c4_state,
+                                       V_C5 &c5_state,
+                                       UnavoidableSet current_clues,
+                                       UnavoidableSet dead_clues,
+                                       int count,
+                                       const Grid &original_grid,
+                                       bool consolidated);
+
+ /*
+ * FUNKTION: InitHittingVectors
+ * ----------------------------
+ * Prinzip: Vorberechneter "Invertierter Index" (Lookup Table)
+ *
+ * Das Problem:
+ * Die Rohdaten sagen uns: "Unavoidable Set 5 besteht aus den Zellen {A, B, C}".
+ * Im Solver wählen wir aber eine Zelle (z.B. A) und wollen sofort wissen: 
+ * "Welche Sets habe ich damit zerstört?"
+ *
+ * Die Lösung (Transponierung):
+ * Wir drehen die Datenstruktur um. Wir erstellen für jede der 81 Zellen eine Bitmaske.
+ * - Maske[Zelle_A] hat an Position 5 eine '1'.
+ *
+ * Der Performance-Gewinn:
+ * Statt im Solver über tausende Sets zu iterieren ("Ist Zelle A in Set 1? In Set 2? ..."),
+ * machen wir nur eine einzige, extrem schnelle Operation:
+ * Current_State = Current_State | Maske[Zelle_A];
+ *
+ * Das macht das Update des Suchzustands von O(N) zu O(1) (konstante Zeit).
+ */
+  template <typename HittingVecType>
+   static std::vector<HittingVecType> InitHittingVectors(const std::vector<UnavoidableSet> &U)
+{
+    // 1. Create array of 81 vectors of the specific type
+    std::vector<HittingVecType> hitvec(81);
+    int m = U.size();
+
+    // 2. Initialize them (allocates stack/memory inside the struct)
+    for (int c = 0; c < 81; ++c)
+    {
+        hitvec[c].init(m);
+    }
+
+    // 3. Transpose: For every Set i, set the bit in the corresponding Clues
+    for (int i = 0; i < m; ++i)
+    {
+        U[i].ForEachCell([&](int c) {
+            // This calls the .set_bit() of the specific template type
+            hitvec[c].set_bit(i); 
+        });
+    }
+
+    return hitvec;
+}
+                                      
 };
