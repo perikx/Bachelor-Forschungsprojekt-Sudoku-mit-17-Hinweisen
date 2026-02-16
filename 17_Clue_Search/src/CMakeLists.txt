@@ -40,20 +40,19 @@ target_link_libraries(17_Clue_Searcher PRIVATE OpenMP::OpenMP_CXX)
 
 if(MSVC)
     
-    target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot /arch:AVX2 /GL)
+    target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot /arch:AVX /GL)
     
-    # Optional: Fix for some MSVC versions complaining about __AVX2__ macro
     target_compile_definitions(17_Clue_Searcher PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
     # GCC/Clang
-    target_compile_options(17_Clue_Searcher PRIVATE -O3 -march=native -funroll-loops -DNDEBUG)
+    target_compile_options(17_Clue_Searcher PRIVATE -O3 -mavx -mpopcnt -funroll-loops -DNDEBUG)
 endif()
 
 #Für solver
 add_executable(solver unique.cpp solver.cpp)
 
 if(MSVC)
-    target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX2)
+    target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX)
 else()
     target_compile_options(solver PRIVATE -O3 -march=native)
 endif()

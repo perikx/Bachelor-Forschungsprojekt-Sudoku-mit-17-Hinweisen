@@ -5,7 +5,6 @@ const int BAND_OFFSETS[3] = {0, 27, 54};
 const int BUFFER_SIZE = 50000;
 const int CLUE_LIMIT = 17; // Max clues
 static int total_found = 0;
-static thread_local int branch=0;
 
 Searcher::Searcher() {}
 
@@ -165,32 +164,49 @@ void Searcher::search()
             continue;
         }
 
-        // --- 2. Heavy Processing & Timing ---
-        auto global_start_time = std::chrono::high_resolution_clock::now();
+       auto total_start_time = std::chrono::high_resolution_clock::now();
 
-        std::vector<UnavoidableSet> uas;
-        get_Unavoidables(grid, uas);
+// --- IN DER LOOP ---
 
-        // Perform the search
-        bool found = Minimal_Hitting_Set(uas, grid);
+    // 1. Timer für DIESES Grid starten
+    auto grid_start_time = std::chrono::high_resolution_clock::now();
 
-        size_t current_count = ++processed_count;
+    std::vector<UnavoidableSet> uas;
+    get_Unavoidables(grid, uas);
 
-        if (current_count <= 10 || current_count % 10000 == 0)
-        {
-           // 2. Calculate Elapsed Wall Time
+    // Perform the search
+    bool found = Minimal_Hitting_Set(uas, grid);
+
+    // 2. Timer für DIESES Grid stoppen (sofort nach der Arbeit)
+    auto grid_end_time = std::chrono::high_resolution_clock::now();
+
+    size_t current_count = ++processed_count;
+
+    // Nur loggen, wenn nötig (jedes Grid zu loggen killt die Performance durch I/O!)
+    if (current_count <= 10 || current_count % 100 == 0)
+    {
+        // A. Dauer für das AKTUELLE Grid berechnen
+        // std::chrono::duration<double> rechnet automatisch in Sekunden (als double) um
+        std::chrono::duration<double> grid_duration = grid_end_time - grid_start_time;
+        double grid_seconds = grid_duration.count();
+
+        // B. Gesamtdauer seit Start berechnen (für Durchsatz)
         auto now = std::chrono::high_resolution_clock::now();
-        auto elapsed_global_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - global_start_time).count();
+        std::chrono::duration<double> total_duration = now - total_start_time;
+        double total_seconds = total_duration.count();
         
-        // 3. Calculate Effective Average (Wall Time / Count)
-        double processing_time = (double)elapsed_global_ms / 1000.0;
+        // C. Durchsatz berechnen (Grids pro Sekunde)
+        double grids_per_sec = (total_seconds > 0) ? (current_count / total_seconds) : 0.0;
 
-#pragma omp critical(logging)
-            {
-               std::cout << "Processed " << current_count << "/" << buffer.size()
-                      << "Time: " << processing_time << "s grid." << std::endl;
-            }
+        #pragma omp critical(logging)
+        {
+            // Ausgabe formatieren
+            std::cout << "[Progress] " << current_count << "/" << buffer.size()
+                      << " | Grid Time: " << std::fixed << grid_seconds << "s" // Zeit für dieses EINE Grid
+                      << " | Avg Speed: " << grids_per_sec << " grids/s"       // Gesamtgeschwindigkeit
+                      << std::endl;
         }
+    }
     }
     std::cout << "Search Complete." << std::endl;
     std::cout << "Total found: " << total_found << std::endl;
@@ -338,26 +354,21 @@ int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas, const Grid &
 
     generateCliques(uas, cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5);
 
-    // std::cout<<"Clique 2 size: "<<cliques_size_2.size()<<std::endl;
-    // std::cout<<"Clique 3 size: "<<cliques_size_3.size()<<std::endl;
-    // std::cout<<"Clique 4 size: "<<cliques_size_4.size()<<std::endl;
-    // std::cout<<"Clique 5 size: "<<cliques_size_5.size()<<std::endl;
+    std::vector<Hitting_Vector_1280> uas_masks;
+    GenerateHitVec(uas,uas_masks);
 
-    auto uas_masks = InitHittingVectors(uas);
-    auto c2_masks = InitHittingVectors(cliques_size_2);
-    auto c3_masks = InitHittingVectors(cliques_size_3);
-    auto c4_masks = InitHittingVectors(cliques_size_4);
-    auto c5_masks = InitHittingVectors(cliques_size_5);
+    std::vector<Hitting_Vector_384> c2_masks;
+    std::vector<Hitting_Vector_1280> c3_masks;
+    std::vector<Hitting_Vector_1536> c4_masks;
+    std::vector<Hitting_Vector_1536> c5_masks;
 
     std::vector<std::array<UnavoidableSet, 81>> dead_masks;
     PrecomputeDeadMasks(uas, dead_masks);
 
-    Hitting_Vector uas_state, c2_state, c3_state, c4_state, c5_state;
-    uas_state.init(uas.size());
-    c2_state.init(cliques_size_2.size());
-    c3_state.init(cliques_size_3.size());
-    c4_state.init(cliques_size_4.size());
-    c5_state.init(cliques_size_5.size());
+    Hitting_Vector_384  c2_state; 
+    Hitting_Vector_1280 uas_state,c3_state;
+    
+    Hitting_Vector_1536 c4_state, c5_state;
 
     SearchContext ctx = {
         uas, dead_masks,
@@ -505,11 +516,11 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
  */
 
 bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
-                                   Hitting_Vector &uas_state,
-                                   Hitting_Vector &c2_state,
-                                   Hitting_Vector &c3_state,
-                                   Hitting_Vector &c4_state,
-                                   Hitting_Vector &c5_state,
+                                   Hitting_Vector_1280 &uas_state,
+                                  Hitting_Vector_384 &c2_state,
+                                  Hitting_Vector_1280 &c3_state,
+                                  Hitting_Vector_1536 &c4_state,
+                                  Hitting_Vector_1536 &c5_state,
                                    UnavoidableSet current_clues,
                                    UnavoidableSet dead_clues,
                                    int count,
@@ -529,7 +540,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
         std::vector<UnavoidableSet> next_uas, next_c2, next_c3, next_c4, next_c5;
         std::vector<std::array<UnavoidableSet, 81>> next_dead_masks;
 
-        next_uas.reserve(ctx.uas.size());
+        next_uas.reserve(1280);
         next_dead_masks.reserve(ctx.uas.size());
 
         for (size_t i = 0; i < ctx.uas.size(); ++i)
@@ -541,56 +552,99 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             }
         }
 
-        // Cliques
+        next_c2.reserve(384);
+        next_c3.reserve(1280);
+        next_c4.reserve(1536);
+        next_c5.reserve(1536);
+
+        // --- Cliques 2 (Limit 384) ---
         for (const auto &c : ctx.cliques_2)
+        {
+            if (next_c2.size() == 384)
+                break;
+
             if (c.isDisjointFrom(current_clues))
+            {
                 next_c2.push_back(c);
+            }
+    }
 
-        for (const auto &c : ctx.cliques_3)
-            if (c.isDisjointFrom(current_clues))
-                next_c3.push_back(c);
+    // --- Cliques 3 (Limit 1280) ---
+    for (const auto &c : ctx.cliques_3) {
+        if (next_c3.size() == 1280) break;
 
-        for (const auto &c : ctx.cliques_4)
-            if (c.isDisjointFrom(current_clues))
-                next_c4.push_back(c);
+        if (c.isDisjointFrom(current_clues)) {
+            next_c3.push_back(c);
+        }
+    }
 
-        for (const auto &c : ctx.cliques_5)
-            if (c.isDisjointFrom(current_clues))
-                next_c5.push_back(c);
+    // --- Cliques 4 (Limit 1536) ---
+    for (const auto &c : ctx.cliques_4) {
+        if (next_c4.size() == 1536) break;
 
-        auto next_uas_masks = InitHittingVectors(next_uas);
-        auto next_c2_masks = InitHittingVectors(next_c2);
-        auto next_c3_masks = InitHittingVectors(next_c3);
-        auto next_c4_masks = InitHittingVectors(next_c4);
-        auto next_c5_masks = InitHittingVectors(next_c5);
+        if (c.isDisjointFrom(current_clues)) {
+            next_c4.push_back(c);
+        }
+    }
 
-        Hitting_Vector n_uas_s, n_c2_s, n_c3_s, n_c4_s, n_c5_s;
-        n_uas_s.init(next_uas.size());
-        n_c2_s.init(next_c2.size());
-        n_c3_s.init(next_c3.size());
-        n_c4_s.init(next_c4.size());
-        n_c5_s.init(next_c5.size());
+    // --- Cliques 5 (Limit 1536) ---
+    for (const auto &c : ctx.cliques_5) {
+        if (next_c5.size() == 1536) break;
+
+        if (c.isDisjointFrom(current_clues)) {
+            next_c5.push_back(c);
+        }
+    }
+
+        std::vector<Hitting_Vector_1280> next_uas_masks;
+        GenerateHitVec(next_uas, next_uas_masks);
+
+        std::vector<Hitting_Vector_384> next_c2_masks;
+        GenerateHitVec(next_c2, next_c2_masks);
+
+        std::vector<Hitting_Vector_1280> next_c3_masks;
+        GenerateHitVec(next_c3, next_c3_masks);
+
+        std::vector<Hitting_Vector_1536> next_c4_masks;
+        GenerateHitVec(next_c4, next_c4_masks);
+
+        std::vector<Hitting_Vector_1536> next_c5_masks;
+        GenerateHitVec(next_c5, next_c5_masks);
+
+        Hitting_Vector_384 next_c2_state;
+        Hitting_Vector_1280 next_uas_state, next_c3_state;
+
+        Hitting_Vector_1536 next_c4_state, next_c5_state;
+        next_uas_state.init(next_uas.size());
+        c2_state.init(next_c2.size());
+        c3_state.init(next_c3.size());
+        c4_state.init(next_c4.size());
+        c5_state.init(next_c5.size());
 
         SearchContext next_ctx = {
             next_uas, next_dead_masks,
             next_uas_masks, next_c2_masks, next_c3_masks, next_c4_masks, next_c5_masks,
             next_c2, next_c3, next_c4, next_c5};
 
+        
+
         // 4. Recurse with Optimized Data
         return solve_mhs_recursive(next_ctx,
-                                   n_uas_s, n_c2_s, n_c3_s, n_c4_s, n_c5_s,
+                                   next_uas_state, c2_state, c3_state, c4_state, c5_state,
                                    current_clues, dead_clues, count, original_grid, true);
     }
 
-    
     // Cliquen Check zum vorzeitigen Prunen
     /*
    Wenn k Clues gesetz wurden und es noch ein Clique 
    der Größe m existiert welche noch nicht von einem Clue getroffen wurde 
    dann benötigen wir k+m Hinweise mindestens
    */
+   //Update the Cliques Hitting_Vectors
     if (count == 13)
     {
+        current_clues.ForEachCell([&](int idx) {c5_state.bitwise_OR(c5_state, ctx.c5_masks[idx]);});
+
         if (c5_state.has_unhit_sets())
         {
             //std::cout << "Puned with 5" << std::endl;
@@ -599,6 +653,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     }
     if (count == 14)
     {
+         current_clues.ForEachCell([&](int idx) {c4_state.bitwise_OR(c4_state, ctx.c4_masks[idx]);});
         if (c4_state.has_unhit_sets())
         {
             //std::cout << "Puned with 4" << std::endl;
@@ -607,6 +662,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     }
     if (count == 15)
     {
+         current_clues.ForEachCell([&](int idx) {c3_state.bitwise_OR(c3_state, ctx.c3_masks[idx]);});
         if (c3_state.has_unhit_sets())
         {
             //std::cout << "Puned with 3" << std::endl;
@@ -615,6 +671,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     }
     if (count == 16)
     {
+         current_clues.ForEachCell([&](int idx) {c2_state.bitwise_OR(c2_state, ctx.c2_masks[idx]);});
         if (c2_state.has_unhit_sets())
         {
             //std::cout << "Puned with 2" << std::endl;
@@ -670,8 +727,6 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             return false;
     }
 
-    // if(target_idx==-1) std::cout<<"depth: "<<count<<std::endl;
-
     // --- BASISFALL & VERIFIKATION ---
     // Wenn target_idx == -1 && count==17, haben wir alle bekannten Sets getroffen mit 17 Hinweisen
     if (target_idx == -1)
@@ -686,8 +741,6 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
 
         current_clues.ForEachCell([&](int idx) { verify_grid[idx] = original_grid[idx]; });
 
-        int thread_id=omp_get_thread_num();
-           
             int solutions = GetNumberOfCompletionsOfPuzzle(grid_to_char(verify_grid));
             //std::cout<<"num of solutions" << solutions<<std::endl;
 
@@ -703,7 +756,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
                         std::cout << (int)verify_grid[i];
                     std::cout << std::endl;
                 }
-                return true;
+                return false;
             }
             else if (solutions == 2)
             {
@@ -772,76 +825,15 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             return;
         }
 
-      static thread_local long long sum_construct = 0;
-static thread_local long long sum_calc = 0;
-static thread_local long long sum_rest = 0;
-static thread_local long long sum_total = 0;
+        Hitting_Vector_1280 next_uas_state;
 
-// ... in deiner Loop ...
+        next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
 
-    branch++;
-    auto t0 = std::chrono::high_resolution_clock::now();
-
-    // 1. Konstruktion
-    Hitting_Vector next_uas_state;
-    Hitting_Vector next_c2_state;
-    Hitting_Vector next_c3_state;
-    Hitting_Vector next_c4_state;
-    Hitting_Vector next_c5_state;
-
-    auto t1 = std::chrono::high_resolution_clock::now();
-
-    // 2. Berechnung (Dein Hotspot)
-    next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
-    next_c2_state.clone_and_or(c2_state, ctx.c2_masks[cell_index]);
-    next_c3_state.clone_and_or(c3_state, ctx.c3_masks[cell_index]);
-    next_c4_state.clone_and_or(c4_state, ctx.c4_masks[cell_index]);
-    next_c5_state.clone_and_or(c5_state, ctx.c5_masks[cell_index]);
-
-    auto t2 = std::chrono::high_resolution_clock::now();
-
-    // 3. Restliche Logik
-    UnavoidableSet next_clues = current_clues;
-    next_clues.AddClue(cell_index);
-    UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
-
-    auto t3 = std::chrono::high_resolution_clock::now();
-
-    // --- ZEITEN AUFSUMMIEREN ---
-    // Wir casten direkt zu int64 (nanoseconds), um Overhead gering zu halten
-    sum_construct += (t1 - t0).count(); // raw ticks (meist ns)
-    sum_calc      += (t2 - t1).count();
-    sum_rest      += (t3 - t2).count();
-    sum_total     += (t3 - t0).count();
-
-    // Logging (alle 100.000 Branches)
-    if (branch % 100000 == 0)
-    {
-        // Durchschnitt berechnen: Summe / Anzahl
-        double avg_construct = (double)sum_construct / 100000.0;
-        double avg_calc      = (double)sum_calc      / 100000.0;
-        double avg_rest      = (double)sum_rest      / 100000.0;
-        double avg_total     = (double)sum_total     / 100000.0;
-
-        #pragma omp critical(logging)
-        {
-            std::cout << "T" << omp_get_thread_num() 
-                      << " | Avg Total: " << avg_total << " ns"
-                      << " | Avg Const: " << avg_construct << " ns"
-                      << " | Avg Calc: "  << avg_calc << " ns"
-                      << " | Avg Rest: "  << avg_rest << " ns"
-                      << std::endl;
-        }
-
-        // Reset für die nächsten 100k
-        sum_construct = 0;
-        sum_calc = 0;
-        sum_rest = 0;
-        sum_total = 0;
-    }
+        UnavoidableSet next_clues = current_clues.WithClue(cell_index);
+        UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
 
         if (solve_mhs_recursive(ctx, 
-                                next_uas_state, next_c2_state, next_c3_state, next_c4_state, next_c5_state,
+                                next_uas_state, c2_state, c3_state, c4_state, c5_state,
                                 next_clues, next_dead_clues, count + 1, original_grid, consolidated)) 
         {
             found = true;
