@@ -5,7 +5,7 @@ const int BAND_OFFSETS[3] = {0, 27, 54};
 const int BUFFER_SIZE = 50000;
 const int CLUE_LIMIT = 17; // Max clues
 static int total_found = 0;
-static thread_local int branch=0;
+thread_local int hitting_found=0;
 
 Searcher::Searcher() {}
 
@@ -99,8 +99,8 @@ void Searcher::search()
     // Optional: Reserve memory to avoid reallocations.
     buffer.reserve(200000);
 
-    int start = 390;
-    int ende = 415;
+    int start = -1;
+    int ende = -1;
 
     std::cout << "Loading files " << start << " - " << ende << " into memory" << std::endl;
 
@@ -132,6 +132,7 @@ void Searcher::search()
     {
         const Grid &grid = buffer[k];
 
+        /*
         // 1. Identify IDs
         Band b1, b2, b3, s1, s2, s3;
         extractBand(grid, 0, b1);
@@ -164,6 +165,7 @@ void Searcher::search()
             total_pruned++;
             continue;
         }
+        */
 
         // --- 2. Heavy Processing & Timing ---
         auto global_start_time = std::chrono::high_resolution_clock::now();
@@ -183,12 +185,12 @@ void Searcher::search()
         auto elapsed_global_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - global_start_time).count();
         
         // 3. Calculate Effective Average (Wall Time / Count)
-        double processing_time = (double)elapsed_global_ms / 1000.0;
+        double avg_sec = (double)elapsed_global_ms / current_count / 1000.0;
 
 #pragma omp critical(logging)
             {
                std::cout << "Processed " << current_count << "/" << buffer.size()
-                      << "Time: " << processing_time << "s grid." << std::endl;
+                      << " grids. Avg Time (Effective): " << avg_sec << "s per grid." << std::endl;
             }
         }
     }
@@ -284,8 +286,50 @@ bool Searcher::readPacked(std::ifstream &in, Grid &g)
 }
 
 
+/*
+ * FUNKTION: InitHittingVectors
+ * ----------------------------
+ * Prinzip: Vorberechneter "Invertierter Index" (Lookup Table)
+ *
+ * Das Problem:
+ * Die Rohdaten sagen uns: "Unavoidable Set 5 besteht aus den Zellen {A, B, C}".
+ * Im Solver wählen wir aber eine Zelle (z.B. A) und wollen sofort wissen: 
+ * "Welche Sets habe ich damit zerstört?"
+ *
+ * Die Lösung (Transponierung):
+ * Wir drehen die Datenstruktur um. Wir erstellen für jede der 81 Zellen eine Bitmaske.
+ * - Maske[Zelle_A] hat an Position 5 eine '1'.
+ *
+ * Der Performance-Gewinn:
+ * Statt im Solver über tausende Sets zu iterieren ("Ist Zelle A in Set 1? In Set 2? ..."),
+ * machen wir nur eine einzige, extrem schnelle Operation:
+ * Current_State = Current_State | Maske[Zelle_A];
+ *
+ * Das macht das Update des Suchzustands von O(N) zu O(1) (konstante Zeit).
+ */
+std::vector<Hitting_Vector> Searcher::InitHittingVectors(const std::vector<UnavoidableSet> &U)
+{
+    std::vector<Hitting_Vector> hitvec(81);
+    int m = U.size();
 
+    // 1. "create array hitvec[0..80]"
+    // Initialize all 81 vectors to hold 'm' bits (initially all 0)
+    for (int c = 0; c < 81; ++c)
+    {
+        hitvec[c].init(m);
+    }
 
+    for (int i = 0; i < m; ++i)
+    {
+        // Iterate over the cells (clues) in the i-th set
+        U[i].ForEachCell([&](int c)
+                         {
+            // Set the i-th bit for clue 'c'
+            hitvec[c].set_bit(i); });
+    }
+
+    return hitvec;
+}
 
 /*
  * FUNKTION: PrecomputeDeadMasks
@@ -333,38 +377,38 @@ void Searcher::PrecomputeDeadMasks(const std::vector<UnavoidableSet> &uas, std::
 int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas, const Grid &original_grid)
 {
 
- UnavoidableSet current_clues, dead_clues;
+    UnavoidableSet current_clues, dead_clues;
     std::vector<UnavoidableSet> cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5;
 
     generateCliques(uas, cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5);
 
-    auto uas_masks = InitHittingVectors<Hitting_Vec1536>(uas);
-    auto c2_masks  = InitHittingVectors<Hitting_Vec_Max>(cliques_size_2);
-    auto c3_masks  = InitHittingVectors<Hitting_Vec_Max>(cliques_size_3);
-    auto c4_masks  = InitHittingVectors<Hitting_Vec_Max>(cliques_size_4);
-    auto c5_masks  = InitHittingVectors<Hitting_Vec_Max>(cliques_size_5);
+    // std::cout<<"Clique 2 size: "<<cliques_size_2.size()<<std::endl;
+    // std::cout<<"Clique 3 size: "<<cliques_size_3.size()<<std::endl;
+    // std::cout<<"Clique 4 size: "<<cliques_size_4.size()<<std::endl;
+    // std::cout<<"Clique 5 size: "<<cliques_size_5.size()<<std::endl;
+
+    auto uas_masks = InitHittingVectors(uas);
+    auto c2_masks = InitHittingVectors(cliques_size_2);
+    auto c3_masks = InitHittingVectors(cliques_size_3);
+    auto c4_masks = InitHittingVectors(cliques_size_4);
+    auto c5_masks = InitHittingVectors(cliques_size_5);
 
     std::vector<std::array<UnavoidableSet, 81>> dead_masks;
     PrecomputeDeadMasks(uas, dead_masks);
 
-    // --- Initialize State ---
-    Hitting_Vec1536 uas_state; 
-    Hitting_Vec_Max c2_state, c3_state, c4_state, c5_state;
+    Hitting_Vector uas_state, c2_state, c3_state, c4_state, c5_state;
     uas_state.init(uas.size());
     c2_state.init(cliques_size_2.size());
     c3_state.init(cliques_size_3.size());
     c4_state.init(cliques_size_4.size());
     c5_state.init(cliques_size_5.size());
 
-    // --- Create Context ---
-    // Note: All types are T_Base (1536) here.
-    SearchContext<Hitting_Vec1536, Hitting_Vec_Max, Hitting_Vec_Max, Hitting_Vec_Max, Hitting_Vec_Max> ctx = {
+    SearchContext ctx = {
         uas, dead_masks,
         uas_masks, c2_masks, c3_masks, c4_masks, c5_masks,
-        cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5
-    };
+        cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5};
 
-    // --- Start Recursion ---
+    // If it returns true, we found a VALID, UNIQUE 17-clue puzzle.
     if (solve_mhs_recursive(ctx,
                             uas_state, c2_state, c3_state, c4_state, c5_state,
                             current_clues, dead_clues, 0, original_grid, false))
@@ -502,14 +546,12 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
  * aktualisiert den Status von tausenden Sets gleichzeitig.
  * 
  */
-
-template <typename V_UAS, typename V_C2, typename V_C3, typename V_C4, typename V_C5>
-bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5> &ctx,
-                                   V_UAS &uas_state,
-                                   V_C2 &c2_state,
-                                   V_C3 &c3_state,
-                                   V_C4 &c4_state,
-                                   V_C5 &c5_state,
+bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
+                                   Hitting_Vector &uas_state,
+                                   Hitting_Vector &c2_state,
+                                   Hitting_Vector &c3_state,
+                                   Hitting_Vector &c4_state,
+                                   Hitting_Vector &c5_state,
                                    UnavoidableSet current_clues,
                                    UnavoidableSet dead_clues,
                                    int count,
@@ -518,22 +560,71 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
 {
 
     // Condition wenn 18 Clues gesetzt wurden
-    if (count > CLUE_LIMIT) return false;
-
-    
+    if (count > CLUE_LIMIT)
+        return false;
 
     // --- CONSOLIDATION STEP (Section 7.2) ---
     // Ab tiefe 5 die datenstrukturen verkleinern da die meisten Uas schon getroffen wurden
 
     if (count == 5 && !consolidated)
     {
-        
+        std::vector<UnavoidableSet> next_uas, next_c2, next_c3, next_c4, next_c5;
+        std::vector<std::array<UnavoidableSet, 81>> next_dead_masks;
+
+        next_uas.reserve(ctx.uas.size());
+        next_dead_masks.reserve(ctx.uas.size());
+
+        for (size_t i = 0; i < ctx.uas.size(); ++i)
+        {
+            if (ctx.uas[i].isDisjointFrom(current_clues))
+            {
+                next_uas.push_back(ctx.uas[i]);
+                next_dead_masks.push_back(ctx.dead_masks[i]);
+            }
+        }
+
+        // Cliques
+        for (const auto &c : ctx.cliques_2)
+            if (c.isDisjointFrom(current_clues))
+                next_c2.push_back(c);
+
+        for (const auto &c : ctx.cliques_3)
+            if (c.isDisjointFrom(current_clues))
+                next_c3.push_back(c);
+
+        for (const auto &c : ctx.cliques_4)
+            if (c.isDisjointFrom(current_clues))
+                next_c4.push_back(c);
+
+        for (const auto &c : ctx.cliques_5)
+            if (c.isDisjointFrom(current_clues))
+                next_c5.push_back(c);
+
+        auto next_uas_masks = InitHittingVectors(next_uas);
+        auto next_c2_masks = InitHittingVectors(next_c2);
+        auto next_c3_masks = InitHittingVectors(next_c3);
+        auto next_c4_masks = InitHittingVectors(next_c4);
+        auto next_c5_masks = InitHittingVectors(next_c5);
+
+        Hitting_Vector n_uas_s, n_c2_s, n_c3_s, n_c4_s, n_c5_s;
+        n_uas_s.init(next_uas.size());
+        n_c2_s.init(next_c2.size());
+        n_c3_s.init(next_c3.size());
+        n_c4_s.init(next_c4.size());
+        n_c5_s.init(next_c5.size());
+
+        SearchContext next_ctx = {
+            next_uas, next_dead_masks,
+            next_uas_masks, next_c2_masks, next_c3_masks, next_c4_masks, next_c5_masks,
+            next_c2, next_c3, next_c4, next_c5};
+
         // 4. Recurse with Optimized Data
-        return solve_mhs_recursive(ctx,
-                                   uas_state, c2_state, c3_state, c4_state, c5_state,
+        return solve_mhs_recursive(next_ctx,
+                                   n_uas_s, n_c2_s, n_c3_s, n_c4_s, n_c5_s,
                                    current_clues, dead_clues, count, original_grid, true);
     }
-   
+
+    
     // Cliquen Check zum vorzeitigen Prunen
     /*
    Wenn k Clues gesetz wurden und es noch ein Clique 
@@ -577,10 +668,12 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
     int target_idx = -1;
     int min_effective_size = 999;
 
+    if (count >= 12)
+    {
 
-    if(count>=12) {
         target_idx = uas_state.get_first_unhit_index();
     }
+
     else
     {
         // Iterate ONLY the sets that are currently unhit (0 bits in uas_state)
@@ -619,23 +712,33 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
             return false;
     }
 
-      
     // if(target_idx==-1) std::cout<<"depth: "<<count<<std::endl;
 
     // --- BASISFALL & VERIFIKATION ---
     // Wenn target_idx == -1 && count==17, haben wir alle bekannten Sets getroffen mit 17 Hinweisen
     if (target_idx == -1)
-    {   
+    {
+        hitting_found++;
+        int thread_id = omp_get_thread_num();
 
+        if (hitting_found % 10 == 0)
+        {
+
+#pragma omp critical
+            {
+                std::cout << "T" << omp_get_thread_num << "found: " << hitting_found << std::endl;
+            }
+        }
         // Wenn wir alle Sets getrtoffen Haben mit 17 Clues, lösung an den solver weitergeben
         if (count == CLUE_LIMIT)
         {
+
             Grid verify_grid;
-            std::fill(std::begin(verify_grid), std::end(verify_grid), 0);
+         std::fill(std::begin(verify_grid), std::end(verify_grid), 0);
 
-            current_clues.ForEachCell([&](int idx)
-                                      { verify_grid[idx] = original_grid[idx]; });
+        current_clues.ForEachCell([&](int idx) { verify_grid[idx] = original_grid[idx]; });
 
+           
             int solutions = GetNumberOfCompletionsOfPuzzle(grid_to_char(verify_grid));
             //std::cout<<"num of solutions" << solutions<<std::endl;
 
@@ -655,46 +758,6 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
             }
             else if (solutions == 2)
             {
-
-                /*
-                Grid sol1, sol2;
-                GetTwoDifferentSolutions(grid_to_char(verify_grid), sol1, sol2);
-
-                UnavoidableSet diff1;
-                UnavoidableSet diff2;
-
-                for (int i = 0; i < 81; i++)
-                {
-                    if (sol1[i] != original_grid[i]) diff1.AddClue(i);
-
-                    if(sol2[i]!=original_grid[i])diff2.AddClue(i);
-                }
-
-                int thread_id = omp_get_thread_num();
-
-                 #pragma omp critical
-                {
-                    std::cout << "Thread: " << thread_id << "\t";
-                    std::cout << "Set to add for sol1: " << diff1.size() << std::endl;
-                    std::cout << "Set to add for sol2: " << diff2.size() << std::endl;
-                    std::cout<<"Original Grid: "<<std::endl;
-                    
-                    for (int i = 0; i < 81; ++i) std::cout << (int)original_grid[i];
-                    std::cout << std::endl;
-                    
-                    std::cout << "Solution Grids:" << std::endl;
-
-                    for (int i = 0; i < 81; ++i)
-                        std::cout << (int)sol1[i];
-                    std::cout << std::endl;
-
-                    for (int i = 0; i < 81; ++i)
-                        std::cout << (int)sol2[i];
-                    std::cout << std::endl;
-
-                    std::cout << "--------------------" << std::endl;
-                }
-                */
                 return false;
             }
         }
@@ -735,7 +798,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
     // --- 3. Branching mit Dead Clues ---
     bool found = false;
     ctx.uas[target_idx].ForEachCell([&](int cell_index)
-                                    {                              
+                                    {
         if (found) return;
 
         // --- LOGIK: DEAD CLUES (Symmetriebrechung) ---
@@ -760,79 +823,28 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
             return;
         }
 
-        static thread_local long long sum_construct = 0;
-        static thread_local long long sum_calc = 0;
-        static thread_local long long sum_rest = 0;
-        static thread_local long long sum_total = 0;
-
-        branch++;
-        auto t0 = std::chrono::high_resolution_clock::now();
-
-        // --- PHASE 1: KONSTRUKTION (Allocation / Default Constructor) ---
-        // Wir deklarieren hier nur. Wenn der Default-Konstruktor teuer ist (z.B. Nullen des Arrays), sehen wir das hier.
-        V_UAS next_uas_state;
-        V_C2  next_c2_state;
-        V_C3  next_c3_state;
-        V_C4  next_c4_state;
-        V_C5  next_c5_state;
-
-        // 2. Checkpoint: Nach Konstruktion
-        auto t1 = std::chrono::high_resolution_clock::now();
-
-        // --- PHASE 2: OPERATION (Clone & Or) ---
-        // Hier passiert die eigentliche Logik
-        next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
-        next_c2_state.clone_and_or(c2_state, ctx.c2_masks[cell_index]);
-        next_c3_state.clone_and_or(c3_state, ctx.c3_masks[cell_index]);
-        next_c4_state.clone_and_or(c4_state, ctx.c4_masks[cell_index]);
-        next_c5_state.clone_and_or(c5_state, ctx.c5_masks[cell_index]);
-
-        // 3. Checkpoint: Nach Rechenoperation
-        auto t2 = std::chrono::high_resolution_clock::now();
-
-        // --- PHASE 3: REST (Clues & Dead) ---
         UnavoidableSet next_clues = current_clues;
         next_clues.AddClue(cell_index);
+
+        
         UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
 
-        // 4. Ende
-        auto t3 = std::chrono::high_resolution_clock::now();
 
-        // --- ZEITEN AUFSUMMIEREN ---
-        // Wir casten direkt zu int64 (nanoseconds), um Overhead gering zu halten
-        sum_construct += (t1 - t0).count(); // raw ticks (meist ns)
-        sum_calc += (t2 - t1).count();
-        sum_rest += (t3 - t2).count();
-        sum_total += (t3 - t0).count();
+        Hitting_Vector next_uas_state;
+        next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
 
-        // Logging (alle 100.000 Branches)
-        if (branch % 100000 == 0)
-        {
-             // Durchschnitt berechnen: Summe / Anzahl
-        double avg_construct = (double)sum_construct / 100000.0;
-        double avg_calc      = (double)sum_calc      / 100000.0;
-        double avg_rest      = (double)sum_rest      / 100000.0;
-        double avg_total     = (double)sum_total     / 100000.0;
+        Hitting_Vector next_c2_state;
+        next_c2_state.clone_and_or(c2_state, ctx.c2_masks[cell_index]);
 
-        #pragma omp critical(logging)
-        {
-            std::cout << "T" << omp_get_thread_num() 
-                      << " | Avg Total: " << avg_total << " ns"
-                      << " | Avg Const: " << avg_construct << " ns"
-                      << " | Avg Calc: "  << avg_calc << " ns"
-                      << " | Avg Rest: "  << avg_rest << " ns"
-                      << std::endl;
-        }
+        Hitting_Vector next_c3_state;
+        next_c3_state.clone_and_or(c3_state, ctx.c3_masks[cell_index]);
 
-        // Reset für die nächsten 100k
-        sum_construct = 0;
-        sum_calc = 0;
-        sum_rest = 0;
-        sum_total = 0;
+        Hitting_Vector next_c4_state;
+        next_c4_state.clone_and_or(c4_state, ctx.c4_masks[cell_index]);
 
-        }
+        Hitting_Vector next_c5_state;
+        next_c5_state.clone_and_or(c5_state, ctx.c5_masks[cell_index]);
 
-        // --- RECURSE ---
         if (solve_mhs_recursive(ctx, 
                                 next_uas_state, next_c2_state, next_c3_state, next_c4_state, next_c5_state,
                                 next_clues, next_dead_clues, count + 1, original_grid, consolidated)) 
@@ -842,110 +854,3 @@ bool Searcher::solve_mhs_recursive(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5
 
     return found;
 }
-
- template <typename V_UAS, typename V_C2, typename V_C3, typename V_C4, typename V_C5>
-    bool consolidate_and_solve(const SearchContext<V_UAS,V_C2,V_C3,V_C4,V_C5> &old_ctx,
-                                     UnavoidableSet current_clues,
-                                     UnavoidableSet dead_clues,
-                                     int count,
-                                     const Grid &original_grid)
-{
-  // --- 1. Filter Data (With Truncation for Cliques) ---
-    std::vector<UnavoidableSet> next_uas, next_c2, next_c3, next_c4, next_c5;
-    std::vector<std::array<UnavoidableSet, 81>> next_dead_masks;
-
-    // A. Filter UAS (Keep ALL unhit sets, no truncation)
-    for (size_t i = 0; i < old_ctx.uas.size(); ++i) {
-        if (old_ctx.uas[i].isDisjointFrom(current_clues)) {
-            next_uas.push_back(old_ctx.uas[i]);
-            next_dead_masks.push_back(old_ctx.dead_masks[i]);
-        }
-    }
-
-    // B. Filter Cliques (Truncate if they exceed fixed vector capacity)
-    
-    // C2 -> Cap at 384
-    for (const auto &c : old_ctx.cliques_2) {
-        if (c.isDisjointFrom(current_clues)) {
-            if (next_c2.size() >= 384) break; // Discard excess
-            next_c2.push_back(c);
-        }
-    }
-
-    // C3 -> Cap at 1280
-    for (const auto &c : old_ctx.cliques_3) {
-        if (c.isDisjointFrom(current_clues)) {
-            if (next_c3.size() >= 1280) break; // Discard excess
-            next_c3.push_back(c);
-        }
-    }
-
-    // C4 -> Cap at 1536
-    for (const auto &c : old_ctx.cliques_4) {
-        if (c.isDisjointFrom(current_clues)) {
-            if (next_c4.size() >= 1536) break; // Discard excess
-            next_c4.push_back(c);
-        }
-    }
-
-    // C5 -> Cap at 1536
-    for (const auto &c : old_ctx.cliques_5) {
-        if (c.isDisjointFrom(current_clues)) {
-            if (next_c5.size() >= 1536) break; // Discard excess
-            next_c5.push_back(c);
-        }
-    }
-
-    // --- 2. Initialize Fixed Clique Masks ---
-    auto next_c2_masks = Searcher::InitHittingVectors<Hitting_Vec384>(next_c2);
-    auto next_c3_masks = Searcher::InitHittingVectors<Hitting_Vec1280>(next_c3);
-    auto next_c4_masks = Searcher::InitHittingVectors<Hitting_Vec1536>(next_c4);
-    auto next_c5_masks = Searcher::InitHittingVectors<Hitting_Vec1536>(next_c5);
-
-    Hitting_Vec384  state_c2; state_c2.init(next_c2.size());
-    Hitting_Vec1280 state_c3; state_c3.init(next_c3.size());
-    Hitting_Vec1536 state_c4; state_c4.init(next_c4.size());
-    Hitting_Vec1536 state_c5; state_c5.init(next_c5.size());
-
-    // --- 3. Dynamic Dispatch based on UAS Size ---
-    size_t uas_count = next_uas.size();
-
-    // Helper Lambda to avoid code duplication inside the if/else blocks
-    // This creates the context and calls the solver for a specific UAS vector type
-    auto run_solver = [&](auto dummy_uas_type) -> bool {
-        using T_UAS = decltype(dummy_uas_type);
-        
-        // Init UAS Masks & State with the CHOSEN size
-        auto next_uas_masks = InitHittingVectors<T_UAS>(next_uas);
-        T_UAS state_uas; 
-        state_uas.init(next_uas.size());
-
-        // Construct the Mixed-Type Context
-        SearchContext<T_UAS, Hitting_Vec384, Hitting_Vec1280, Hitting_Vec1536, Hitting_Vec1536> next_ctx = {
-            next_uas, next_dead_masks,
-            next_uas_masks, next_c2_masks, next_c3_masks, next_c4_masks, next_c5_masks,
-            next_c2, next_c3, next_c4, next_c5
-        };
-
-        return solve_mhs_recursive(next_ctx, 
-                                   state_uas, state_c2, state_c3, state_c4, state_c5,
-                                   current_clues, dead_clues, count, original_grid, true);
-    };
-
-    // --- Select the Smallest Container for UAS ---
-    if (uas_count <= 128) {
-        return run_solver(Hitting_Vec128{});
-    } 
-    else if (uas_count <= 384) {
-        return run_solver(Hitting_Vec384{});
-    } 
-    else if (uas_count <= 1280) {
-        return run_solver(Hitting_Vec1280{});
-    } 
-    else {
-        // Fallback to 1536 if still very large
-        return run_solver(Hitting_Vec1536{});
-    }
-}
-
-
