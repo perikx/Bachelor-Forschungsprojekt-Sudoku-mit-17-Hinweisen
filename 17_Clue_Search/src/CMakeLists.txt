@@ -40,7 +40,7 @@ target_link_libraries(17_Clue_Searcher PRIVATE OpenMP::OpenMP_CXX)
 
 if(MSVC)
     
-    target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot /arch:AVX /GL)
+    target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot /arch:AVX2 /GL)
     
     target_compile_definitions(17_Clue_Searcher PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()

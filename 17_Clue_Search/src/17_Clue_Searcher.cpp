@@ -676,40 +676,103 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
    //Update the Cliques Hitting_Vectors
     if (count == 13)
     {
-        current_clues.ForEachCell([&](int idx) {c5_state.bitwise_OR(c5_state, ctx.c5_masks[idx]);});
+        static thread_local long long time_c5 = 0;
+        static thread_local long long count_c5 = 0;
 
-        if (c5_state.has_unhit_sets())
-        {
-            //std::cout << "Puned with 5" << std::endl;
-            return false;
+        auto start = std::chrono::high_resolution_clock::now();
+
+        // Deine Logik
+        current_clues.ForEachCell([&](int idx) {
+            c5_state.bitwise_OR(c5_state, ctx.c5_masks[idx]);
+        });
+        bool prune = c5_state.has_unhit_sets();
+
+        auto end = std::chrono::high_resolution_clock::now();
+        time_c5 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+        count_c5++;
+
+        // Log alle 100k Aufrufe
+        if (count_c5 % 100000 == 0) {
+            #pragma omp critical
+            std::cout << "[Bench C5] Avg: " << (time_c5 / count_c5) << " ns | Calls: " << count_c5 << std::endl;
         }
+
+        if (prune) return false;
     }
+
+    // --- C4 PRUNING (Tiefe 14) ---
     if (count == 14)
     {
-         current_clues.ForEachCell([&](int idx) {c4_state.bitwise_OR(c4_state, ctx.c4_masks[idx]);});
-        if (c4_state.has_unhit_sets())
-        {
-            //std::cout << "Puned with 4" << std::endl;
-            return false;
+        static thread_local long long time_c4 = 0;
+        static thread_local long long count_c4 = 0;
+
+        auto start = std::chrono::high_resolution_clock::now();
+
+        current_clues.ForEachCell([&](int idx) {
+            c4_state.bitwise_OR(c4_state, ctx.c4_masks[idx]);
+        });
+        bool prune = c4_state.has_unhit_sets();
+
+        auto end = std::chrono::high_resolution_clock::now();
+        time_c4 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+        count_c4++;
+
+        if (count_c4 % 100000 == 0) {
+            #pragma omp critical
+            std::cout << "[Bench C4] Avg: " << (time_c4 / count_c4) << " ns | Calls: " << count_c4 << std::endl;
         }
+
+        if (prune) return false;
     }
+
+    // --- C3 PRUNING (Tiefe 15) ---
     if (count == 15)
     {
-         current_clues.ForEachCell([&](int idx) {c3_state.bitwise_OR(c3_state, ctx.c3_masks[idx]);});
-        if (c3_state.has_unhit_sets())
-        {
-            //std::cout << "Puned with 3" << std::endl;
-            return false;
+        static thread_local long long time_c3 = 0;
+        static thread_local long long count_c3 = 0;
+
+        auto start = std::chrono::high_resolution_clock::now();
+
+        current_clues.ForEachCell([&](int idx) {
+            c3_state.bitwise_OR(c3_state, ctx.c3_masks[idx]);
+        });
+        bool prune = c3_state.has_unhit_sets();
+
+        auto end = std::chrono::high_resolution_clock::now();
+        time_c3 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+        count_c3++;
+
+        if (count_c3 % 100000 == 0) {
+            #pragma omp critical
+            std::cout << "[Bench C3] Avg: " << (time_c3 / count_c3) << " ns | Calls: " << count_c3 << std::endl;
         }
+
+        if (prune) return false;
     }
+
+    // --- C2 PRUNING (Tiefe 16) ---
     if (count == 16)
     {
-         current_clues.ForEachCell([&](int idx) {c2_state.bitwise_OR(c2_state, ctx.c2_masks[idx]);});
-        if (c2_state.has_unhit_sets())
-        {
-            //std::cout << "Puned with 2" << std::endl;
-            return false;
+        static thread_local long long time_c2 = 0;
+        static thread_local long long count_c2 = 0;
+
+        auto start = std::chrono::high_resolution_clock::now();
+
+        current_clues.ForEachCell([&](int idx) {
+            c2_state.bitwise_OR(c2_state, ctx.c2_masks[idx]);
+        });
+        bool prune = c2_state.has_unhit_sets();
+
+        auto end = std::chrono::high_resolution_clock::now();
+        time_c2 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+        count_c2++;
+
+        if (count_c2 % 100000 == 0) {
+            #pragma omp critical
+            std::cout << "[Bench C2] Avg: " << (time_c2 / count_c2) << " ns | Calls: " << count_c2 << std::endl;
         }
+
+        if (prune) return false;
     }
 
     // --- 1. Target Selection mit Dead Clues & state Vectoren ---
