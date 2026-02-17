@@ -427,7 +427,7 @@ struct alignas(32) Hitting_Vector_1536 {
 };
 
 // ==========================================
-// 5. Hitting_Vector_Large (Original / Max Bits)
+// 5. Hitting_Vector (Original / Max Bits)
 // Behält 512 Chunks (ca. 32768 Bits)
 // ==========================================
 struct alignas(32) Hitting_Vector {
@@ -524,5 +524,182 @@ struct alignas(32) Hitting_Vector {
                 if (!((val >> b) & 1ULL)) if (!callback(index)) return; 
             }
         }
+    }
+};
+
+// ==========================================
+// NEU: Hitting_Vector_2560 (für C5)
+// Benötigt 40 Chunks (2560 / 64)
+// ==========================================
+struct alignas(32) Hitting_Vector_2560 {
+    static constexpr int MAX_CHUNKS = 40; 
+    
+    alignas(32) std::array<uint64_t, MAX_CHUNKS> data; 
+    int chunks_used = 0; 
+    int bit_count = 0;
+
+    void init(int n) {
+        bit_count = n;
+        chunks_used = (n + 63) / 64;
+        if (chunks_used > 0) std::memset(data.data(), 0, chunks_used * sizeof(uint64_t));
+    }
+
+    inline void clone_and_or(const Hitting_Vector_2560& source, const Hitting_Vector_2560& mask) {
+        bit_count = source.bit_count;
+        chunks_used = source.chunks_used;
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = source.data[i] | mask.data[i];
+        }
+    }
+
+    void set_bit(int index) { if (index < 0) return; data[index / 64] |= (1ULL << (index % 64)); }
+
+    inline void bitwise_OR(const Hitting_Vector_2560& other, const Hitting_Vector_2560& mask) {
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = other.data[i] | mask.data[i];
+        }
+    }
+
+    bool has_unhit_sets() const {
+        if (bit_count == 0) return false;
+        for (size_t i = 0; i < chunks_used - 1; ++i) {
+            if (data[i] != ~0ULL) return true;
+        }
+        // Letzter Chunk
+        int remaining_bits = bit_count % 64;
+        uint64_t mask = (remaining_bits == 0) ? ~0ULL : (1ULL << remaining_bits) - 1;
+        return (data[chunks_used - 1] & mask) != mask;
+    }
+};
+
+// ==========================================
+// NEU: Hitting_Vector_5120 (für C4)
+// Benötigt 80 Chunks (5120 / 64)
+// ==========================================
+struct alignas(32) Hitting_Vector_5120 {
+    static constexpr int MAX_CHUNKS = 80; 
+    
+    alignas(32) std::array<uint64_t, MAX_CHUNKS> data; 
+    int chunks_used = 0; 
+    int bit_count = 0;
+
+    void init(int n) {
+        bit_count = n;
+        chunks_used = (n + 63) / 64;
+        if (chunks_used > 0) std::memset(data.data(), 0, chunks_used * sizeof(uint64_t));
+    }
+
+    inline void clone_and_or(const Hitting_Vector_5120& source, const Hitting_Vector_5120& mask) {
+        bit_count = source.bit_count;
+        chunks_used = source.chunks_used;
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = source.data[i] | mask.data[i];
+        }
+    }
+
+    void set_bit(int index) { if (index < 0) return; data[index / 64] |= (1ULL << (index % 64)); }
+
+    inline void bitwise_OR(const Hitting_Vector_5120& other, const Hitting_Vector_5120& mask) {
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = other.data[i] | mask.data[i];
+        }
+    }
+
+    bool has_unhit_sets() const {
+        if (bit_count == 0) return false;
+        for (size_t i = 0; i < chunks_used - 1; ++i) {
+            if (data[i] != ~0ULL) return true;
+        }
+        int remaining_bits = bit_count % 64;
+        uint64_t mask = (remaining_bits == 0) ? ~0ULL : (1ULL << remaining_bits) - 1;
+        return (data[chunks_used - 1] & mask) != mask;
+    }
+};
+
+// ==========================================
+// NEU: Hitting_Vector_8192 (für C3)
+// Benötigt 128 Chunks (8192 / 64)
+// ==========================================
+struct alignas(32) Hitting_Vector_8192 {
+    static constexpr int MAX_CHUNKS = 128; 
+    
+    alignas(32) std::array<uint64_t, MAX_CHUNKS> data; 
+    int chunks_used = 0; 
+    int bit_count = 0;
+
+    void init(int n) {
+        bit_count = n;
+        chunks_used = (n + 63) / 64;
+        if (chunks_used > 0) std::memset(data.data(), 0, chunks_used * sizeof(uint64_t));
+    }
+
+    inline void clone_and_or(const Hitting_Vector_8192& source, const Hitting_Vector_8192& mask) {
+        bit_count = source.bit_count;
+        chunks_used = source.chunks_used;
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = source.data[i] | mask.data[i];
+        }
+    }
+
+    void set_bit(int index) { if (index < 0) return; data[index / 64] |= (1ULL << (index % 64)); }
+
+    inline void bitwise_OR(const Hitting_Vector_8192& other, const Hitting_Vector_8192& mask) {
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = other.data[i] | mask.data[i];
+        }
+    }
+
+    bool has_unhit_sets() const {
+        if (bit_count == 0) return false;
+        for (size_t i = 0; i < chunks_used - 1; ++i) {
+            if (data[i] != ~0ULL) return true;
+        }
+        int remaining_bits = bit_count % 64;
+        uint64_t mask = (remaining_bits == 0) ? ~0ULL : (1ULL << remaining_bits) - 1;
+        return (data[chunks_used - 1] & mask) != mask;
+    }
+};
+
+// ==========================================
+// NEU: Hitting_Vector_10240 (für C2)
+// Benötigt 160 Chunks (10240 / 64)
+// ==========================================
+struct alignas(32) Hitting_Vector_10240 {
+    static constexpr int MAX_CHUNKS = 160; 
+    
+    alignas(32) std::array<uint64_t, MAX_CHUNKS> data; 
+    int chunks_used = 0; 
+    int bit_count = 0;
+
+    void init(int n) {
+        bit_count = n;
+        chunks_used = (n + 63) / 64;
+        if (chunks_used > 0) std::memset(data.data(), 0, chunks_used * sizeof(uint64_t));
+    }
+
+    inline void clone_and_or(const Hitting_Vector_10240& source, const Hitting_Vector_10240& mask) {
+        bit_count = source.bit_count;
+        chunks_used = source.chunks_used;
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = source.data[i] | mask.data[i];
+        }
+    }
+
+    void set_bit(int index) { if (index < 0) return; data[index / 64] |= (1ULL << (index % 64)); }
+
+    inline void bitwise_OR(const Hitting_Vector_10240& other, const Hitting_Vector_10240& mask) {
+        for (int i = 0; i < chunks_used; ++i) {
+            data[i] = other.data[i] | mask.data[i];
+        }
+    }
+
+    bool has_unhit_sets() const {
+        if (bit_count == 0) return false;
+        for (size_t i = 0; i < chunks_used - 1; ++i) {
+            if (data[i] != ~0ULL) return true;
+        }
+        int remaining_bits = bit_count % 64;
+        uint64_t mask = (remaining_bits == 0) ? ~0ULL : (1ULL << remaining_bits) - 1;
+        return (data[chunks_used - 1] & mask) != mask;
     }
 };

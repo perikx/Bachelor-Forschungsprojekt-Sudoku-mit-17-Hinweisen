@@ -25,10 +25,12 @@ struct SearchContext {
     const std::vector<std::array<UnavoidableSet, 81>>& dead_masks;
     
     const std::vector<Hitting_Vector_1280>& uas_masks;
-    const std::vector<Hitting_Vector_384>& c2_masks;
-    const std::vector<Hitting_Vector_1280>& c3_masks;
-    const std::vector<Hitting_Vector_1536>& c4_masks;
-    const std::vector<Hitting_Vector_1536>& c5_masks;
+    
+    // --- UPDATED TYPES ---
+    const std::vector<Hitting_Vector_10240>& c2_masks; // War 384
+    const std::vector<Hitting_Vector_8192>& c3_masks;  // War 1280
+    const std::vector<Hitting_Vector_5120>& c4_masks;  // War 1536
+    const std::vector<Hitting_Vector_2560>& c5_masks;  // War 1536
 
     const std::vector<UnavoidableSet>& cliques_2;
     const std::vector<UnavoidableSet>& cliques_3;
@@ -76,48 +78,53 @@ private:
     // Generiert die Unavoidable Sets
     void get_Unavoidables(const Grid &grid, std::vector<UnavoidableSet> &uas);
 
-    
     bool solve_mhs_recursive(const SearchContext &ctx,
-                                  Hitting_Vector_1280 &uas_state,
-                                  Hitting_Vector_384 &c2_state,
-                                  Hitting_Vector_1280 &c3_state,
-                                  Hitting_Vector_1536 &c4_state,
-                                  Hitting_Vector_1536 &c5_state,
-                                  UnavoidableSet current_clues,
-                                  UnavoidableSet dead_clues,
-                                  int count,
-                                  const Grid &original_grid,
-                                  bool consolidated);
+                             Hitting_Vector_1280 &uas_state,
+                             Hitting_Vector_10240 &c2_state, // Updated
+                             Hitting_Vector_8192 &c3_state,  // Updated
+                             Hitting_Vector_5120 &c4_state,  // Updated
+                             Hitting_Vector_2560 &c5_state,
+                             UnavoidableSet current_clues,
+                             UnavoidableSet dead_clues,
+                             int count,
+                             const Grid &original_grid,
+                             bool consolidated);
 
- /*
- * FUNKTION: GenerateHitVec
- * ----------------------------
- * Prinzip: Vorberechneter "Invertierter Index" (Lookup Table)
- *
- * Das Problem:
- * Die Rohdaten sagen uns: "Unavoidable Set 5 besteht aus den Zellen {A, B, C}".
- * Im Solver wählen wir aber eine Zelle (z.B. A) und wollen sofort wissen: 
- * "Welche Sets habe ich damit zerstört?"
- *
- * Die Lösung (Transponierung):
- * Wir drehen die Datenstruktur um. Wir erstellen für jede der 81 Zellen eine Bitmaske.
- * - Maske[Zelle_A] hat an Position 5 eine '1'.
- *
- * Der Performance-Gewinn:
- * Statt im Solver über tausende Sets zu iterieren ("Ist Zelle A in Set 1? In Set 2? ..."),
- * machen wir nur eine einzige, extrem schnelle Operation:
- * Current_State = Current_State | Maske[Zelle_A];
- *
- * Das macht das Update des Suchzustands von O(N) zu O(1) (konstante Zeit).
- */
+    /*
+     * FUNKTION: GenerateHitVec
+     * ----------------------------
+     * Prinzip: Vorberechneter "Invertierter Index" (Lookup Table)
+     *
+     * Das Problem:
+     * Die Rohdaten sagen uns: "Unavoidable Set 5 besteht aus den Zellen {A, B, C}".
+     * Im Solver wählen wir aber eine Zelle (z.B. A) und wollen sofort wissen:
+     * "Welche Sets habe ich damit zerstört?"
+     *
+     * Die Lösung (Transponierung):
+     * Wir drehen die Datenstruktur um. Wir erstellen für jede der 81 Zellen eine Bitmaske.
+     * - Maske[Zelle_A] hat an Position 5 eine '1'.
+     *
+     * Der Performance-Gewinn:
+     * Statt im Solver über tausende Sets zu iterieren ("Ist Zelle A in Set 1? In Set 2? ..."),
+     * machen wir nur eine einzige, extrem schnelle Operation:
+     * Current_State = Current_State | Maske[Zelle_A];
+     *
+     * Das macht das Update des Suchzustands von O(N) zu O(1) (konstante Zeit).
+     */
 
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_128>& hitvec) {
-    hitvec.resize(81);
-    int m = U.size();
-    for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
-    for (int i = 0; i < m; ++i) {
-        U[i].ForEachCell([&](int c) { hitvec[c].set_bit(i); });
-    }
+    static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_128> &hitvec)
+    {
+        hitvec.resize(81);
+        int m = U.size();
+        for (int c = 0; c < 81; ++c)
+        {
+            hitvec[c].init(m);
+        }
+        for (int i = 0; i < m; ++i)
+        {
+            U[i].ForEachCell([&](int c)
+                             { hitvec[c].set_bit(i); });
+        }
 }
 
 static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_384>& hitvec) {
@@ -148,6 +155,42 @@ static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hit
 }
 
 static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector>& hitvec) {
+    hitvec.resize(81);
+    int m = U.size();
+    for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
+    for (int i = 0; i < m; ++i) {
+        U[i].ForEachCell([&](int c) { hitvec[c].set_bit(i); });
+    }
+}
+
+static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_10240>& hitvec) {
+    hitvec.resize(81);
+    int m = U.size();
+    for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
+    for (int i = 0; i < m; ++i) {
+        U[i].ForEachCell([&](int c) { hitvec[c].set_bit(i); });
+    }
+}
+
+static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_8192>& hitvec) {
+    hitvec.resize(81);
+    int m = U.size();
+    for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
+    for (int i = 0; i < m; ++i) {
+        U[i].ForEachCell([&](int c) { hitvec[c].set_bit(i); });
+    }
+}
+
+static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_5120>& hitvec) {
+    hitvec.resize(81);
+    int m = U.size();
+    for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
+    for (int i = 0; i < m; ++i) {
+        U[i].ForEachCell([&](int c) { hitvec[c].set_bit(i); });
+    }
+}
+
+static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_2560>& hitvec) {
     hitvec.resize(81);
     int m = U.size();
     for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
