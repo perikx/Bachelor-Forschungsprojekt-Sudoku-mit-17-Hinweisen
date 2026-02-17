@@ -636,96 +636,28 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     // Depth 13: C5 Check
     if (count == 13)
     {
-        static thread_local long long t_check_c5 = 0;
-        static thread_local long long n_check_c5 = 0;
-        static thread_local long long n_pruned_c5 = 0;
-
-        auto start = std::chrono::high_resolution_clock::now();
-        
         bool prune = c5_state.has_unhit_sets();
-
-        auto end = std::chrono::high_resolution_clock::now();
-        t_check_c5 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-        n_check_c5++;
-        if(prune) n_pruned_c5++;
-
-        if (n_check_c5 % 100000 == 0) {
-            #pragma omp critical
-            std::cout << "[Old Check C5] Avg: " << (t_check_c5 / n_check_c5) 
-                      << " ns | Rate: " << n_pruned_c5 << "/" << n_check_c5 << std::endl;
-        }
         if (prune) return false;
     }
 
     // Depth 14: C4 Check
     if (count == 14)
     {
-        static thread_local long long t_check_c4 = 0;
-        static thread_local long long n_check_c4 = 0;
-        static thread_local long long n_pruned_c4 = 0;
-
-        auto start = std::chrono::high_resolution_clock::now();
-        
         bool prune = c4_state.has_unhit_sets();
-
-        auto end = std::chrono::high_resolution_clock::now();
-        t_check_c4 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-        n_check_c4++;
-        if(prune) n_pruned_c4++;
-
-        if (n_check_c4 % 100000 == 0) {
-            #pragma omp critical
-            std::cout << "[Old Check C4] Avg: " << (t_check_c4 / n_check_c4) 
-                      << " ns | Rate: " << n_pruned_c4 << "/" << n_check_c4 << std::endl;
-        }
         if (prune) return false;
     }
 
     // Depth 15: C3 Check
     if (count == 15)
-    {
-        static thread_local long long t_check_c3 = 0;
-        static thread_local long long n_check_c3 = 0;
-        static thread_local long long n_pruned_c3 = 0;
-
-        auto start = std::chrono::high_resolution_clock::now();
-        
+    {   
         bool prune = c3_state.has_unhit_sets();
-
-        auto end = std::chrono::high_resolution_clock::now();
-        t_check_c3 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-        n_check_c3++;
-        if(prune) n_pruned_c3++;
-
-        if (n_check_c3 % 100000 == 0) {
-            #pragma omp critical
-            std::cout << "[Old Check C3] Avg: " << (t_check_c3 / n_check_c3) 
-                      << " ns | Rate: " << n_pruned_c3 << "/" << n_check_c3 << std::endl;
-        }
         if (prune) return false;
     }
 
     // Depth 16: C2 Check
     if (count == 16)
     {
-        static thread_local long long t_check_c2 = 0;
-        static thread_local long long n_check_c2 = 0;
-        static thread_local long long n_pruned_c2 = 0;
-
-        auto start = std::chrono::high_resolution_clock::now();
-        
         bool prune = c2_state.has_unhit_sets();
-
-        auto end = std::chrono::high_resolution_clock::now();
-        t_check_c2 += std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-        n_check_c2++;
-        if(prune) n_pruned_c2++;
-
-        if (n_check_c2 % 100000 == 0) {
-            #pragma omp critical
-            std::cout << "[Old Check C2] Avg: " << (t_check_c2 / n_check_c2) 
-                      << " ns | Rate: " << n_pruned_c2 << "/" << n_check_c2 << std::endl;
-        }
         if (prune) return false;
     }
 
@@ -783,7 +715,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     // Wenn target_idx == -1 && count==17, haben wir alle bekannten Sets getroffen mit 17 Hinweisen
     if (target_idx == -1)
     {
-        /*
+        
         hitting_found++;
         int thread_id = omp_get_thread_num();
 
@@ -796,7 +728,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             }
                
         }
-            */
+            
         // Wenn wir alle Sets getrtoffen Haben mit 17 Clues, lösung an den solver weitergeben
         if (count == CLUE_LIMIT)
         {
@@ -891,11 +823,6 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             return;
         }
 
-      // --- BENCHMARK UPDATE OVERHEAD START ---
-        static thread_local long long t_update = 0;
-        static thread_local long long n_update = 0;
-        
-        auto start_upd = std::chrono::high_resolution_clock::now();
 
         // Das hier ist der "teure" Teil der alten Version:
         // 5x Vektor kopieren und 5x AVX OR Operation
@@ -913,16 +840,6 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
 
         Hitting_Vector next_c5_state;
         next_c5_state.clone_and_or(c5_state, ctx.c5_masks[cell_index]);
-        
-        auto end_upd = std::chrono::high_resolution_clock::now();
-        t_update += std::chrono::duration_cast<std::chrono::nanoseconds>(end_upd - start_upd).count();
-        n_update++;
-        
-        if (n_update % 100000 == 0) {
-             #pragma omp critical
-             std::cout << "[Old State Update] Avg: " << (t_update / n_update) << " ns (Calls: " << n_update << ")" << std::endl;
-        }
-        // --- BENCHMARK END ---
 
        UnavoidableSet next_clues = current_clues;
         next_clues.AddClue(cell_index);
