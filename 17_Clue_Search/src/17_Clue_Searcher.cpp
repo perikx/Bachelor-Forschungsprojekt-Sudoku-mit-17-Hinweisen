@@ -5,6 +5,7 @@ const int BAND_OFFSETS[3] = {0, 27, 54};
 const int BUFFER_SIZE = 50000;
 const int CLUE_LIMIT = 17; // Max clues
 static int total_found = 0;
+static thread_local int hit_found=0;
 
 Searcher::Searcher() {}
 
@@ -95,11 +96,10 @@ void Searcher::search()
 
     std::cout << "Hardware Concurrency: " << omp_get_max_threads() << " Threads" << std::endl;
     std::vector<Grid> buffer;
-    // Optional: Reserve memory to avoid reallocations.
     buffer.reserve(200000);
 
-    int start = 390;
-    int ende = 415;
+    int start = -1;
+    int ende = -1;
 
     std::cout << "Loading files " << start << " - " << ende << " into memory" << std::endl;
 
@@ -131,6 +131,7 @@ void Searcher::search()
     {
         const Grid &grid = buffer[k];
 
+        /*
         // 1. Identify IDs
         Band b1, b2, b3, s1, s2, s3;
         extractBand(grid, 0, b1);
@@ -163,47 +164,79 @@ void Searcher::search()
             total_pruned++;
             continue;
         }
+        */
 
-       auto total_start_time = std::chrono::high_resolution_clock::now();
+    auto total_start_time = std::chrono::high_resolution_clock::now();
 
-// --- IN DER LOOP ---
-
-    // 1. Timer für DIESES Grid starten
     auto grid_start_time = std::chrono::high_resolution_clock::now();
 
     std::vector<UnavoidableSet> uas;
     get_Unavoidables(grid, uas);
 
+    /*
+    int count4=0;
+    int count6=0;
+    int count7=0;
+    int count8=0;
+    int count9=0;
+    int count10=0;
+    int count11=0;
+    int count12=0;
+
+    for(auto ua:uas){
+
+        if(ua.size()==4) count4++;
+        if(ua.size()==6) count6++;
+        if(ua.size()==7) count7++;
+        if(ua.size()==8) count8++;
+        if(ua.size()==9) count9++;
+        if(ua.size()==10) count10++;
+        if(ua.size()==11) count11++;
+        if(ua.size()==12) count12++;
+
+    }
+
+     #pragma omp critical
+    {
+        std::cout<<"UAS total:"<<uas.size()
+        <<" 4:"<<count4
+        <<" 6:"<<count6
+        <<" 7:"<<count7
+        <<" 8:"<<count8
+        <<" 9:"<<count9
+        <<" 10:"<<count10
+        <<" 11:"<<count11
+        <<" 12:"<<count12<<std::endl;
+    }
+   */
+
     // Perform the search
+
     bool found = Minimal_Hitting_Set(uas, grid);
 
-    // 2. Timer für DIESES Grid stoppen (sofort nach der Arbeit)
     auto grid_end_time = std::chrono::high_resolution_clock::now();
 
     size_t current_count = ++processed_count;
 
-    // Nur loggen, wenn nötig (jedes Grid zu loggen killt die Performance durch I/O!)
+   
     if (current_count <= 10 || current_count % 100 == 0)
     {
-        // A. Dauer für das AKTUELLE Grid berechnen
-        // std::chrono::duration<double> rechnet automatisch in Sekunden (als double) um
+        
         std::chrono::duration<double> grid_duration = grid_end_time - grid_start_time;
         double grid_seconds = grid_duration.count();
 
-        // B. Gesamtdauer seit Start berechnen (für Durchsatz)
         auto now = std::chrono::high_resolution_clock::now();
         std::chrono::duration<double> total_duration = now - total_start_time;
         double total_seconds = total_duration.count();
         
-        // C. Durchsatz berechnen (Grids pro Sekunde)
         double grids_per_sec = (total_seconds > 0) ? (current_count / total_seconds) : 0.0;
 
         #pragma omp critical(logging)
         {
-            // Ausgabe formatieren
+           
             std::cout << "[Progress] " << current_count << "/" << buffer.size()
-                      << " | Grid Time: " << std::fixed << grid_seconds << "s" // Zeit für dieses EINE Grid
-                      << " | Avg Speed: " << grids_per_sec << " grids/s"       // Gesamtgeschwindigkeit
+                      << " | Grid Time: " << std::fixed << grid_seconds << "s" 
+                      << " | Avg Speed: " << grids_per_sec << " grids/s"       
                       << std::endl;
         }
     }
@@ -730,7 +763,18 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     // --- BASISFALL & VERIFIKATION ---
     // Wenn target_idx == -1 && count==17, haben wir alle bekannten Sets getroffen mit 17 Hinweisen
     if (target_idx == -1)
-    {   
+    { 
+        hit_found++;  
+
+        if(hit_found%10==0){
+
+
+            #pragma omp critical
+            {
+                std::cout<<"T"<<omp_get_thread_num()<<"Hitting found: "<<hit_found<<std::endl;
+            }
+
+        }
 
         // Wenn wir alle Sets getrtoffen Haben mit 17 Clues, lösung an den solver weitergeben
         if (count == CLUE_LIMIT)
