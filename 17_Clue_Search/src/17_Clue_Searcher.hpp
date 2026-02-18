@@ -27,10 +27,15 @@ struct SearchContext {
     const std::vector<Hitting_Vector_1280>& uas_masks;
     
     // --- UPDATED TYPES ---
-    const std::vector<Hitting_Vector_10240>& c2_masks; // War 384
-    const std::vector<Hitting_Vector_8192>& c3_masks;  // War 1280
-    const std::vector<Hitting_Vector_5120>& c4_masks;  // War 1536
-    const std::vector<Hitting_Vector_2560>& c5_masks;  // War 1536
+    const std::vector<Hitting_Vector_10240>& consolidated_c2_masks; 
+    const std::vector<Hitting_Vector_8192>& consolidated_c3_masks;  
+    const std::vector<Hitting_Vector_5120>& consolidated_c4_masks; 
+    const std::vector<Hitting_Vector_2560>& consolidated_c5_masks; 
+
+    const std::vector<Hitting_Vector>& c2_masks; 
+    const std::vector<Hitting_Vector>& c3_masks;  
+    const std::vector<Hitting_Vector>& c4_masks; 
+    const std::vector<Hitting_Vector>& c5_masks; 
 
     const std::vector<UnavoidableSet>& cliques_2;
     const std::vector<UnavoidableSet>& cliques_3;
@@ -80,10 +85,14 @@ private:
 
     bool solve_mhs_recursive(const SearchContext &ctx,
                              Hitting_Vector_1280 &uas_state,
-                             Hitting_Vector_10240 &c2_state, // Updated
-                             Hitting_Vector_8192 &c3_state,  // Updated
-                             Hitting_Vector_5120 &c4_state,  // Updated
-                             Hitting_Vector_2560 &c5_state,
+                             Hitting_Vector &c2_state,
+                             Hitting_Vector &c3_state,
+                             Hitting_Vector &c4_state,
+                             Hitting_Vector &c5_state,
+                             Hitting_Vector_10240 &consolidated_c2_state,
+                             Hitting_Vector_8192 &consolidated_c3_state,
+                             Hitting_Vector_5120 &consolidated_c4_state,
+                             Hitting_Vector_2560 &consolidated_c5_state,
                              UnavoidableSet current_clues,
                              UnavoidableSet dead_clues,
                              int count,

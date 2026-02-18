@@ -390,29 +390,54 @@ int Searcher::Minimal_Hitting_Set(std::vector<UnavoidableSet> &uas, const Grid &
     std::vector<Hitting_Vector_1280> uas_masks;
     GenerateHitVec(uas,uas_masks);
 
-    std::vector<Hitting_Vector_10240> c2_masks;
-    std::vector<Hitting_Vector_8192> c3_masks;
-    std::vector<Hitting_Vector_5120> c4_masks;
-    std::vector<Hitting_Vector_2560> c5_masks;
+    std::vector<Hitting_Vector> c2_masks;
+    std::vector<Hitting_Vector> c3_masks;
+    std::vector<Hitting_Vector> c4_masks;
+    std::vector<Hitting_Vector> c5_masks;
+
+    GenerateHitVec(cliques_size_2,c2_masks);
+    GenerateHitVec(cliques_size_3,c3_masks);
+    GenerateHitVec(cliques_size_4,c4_masks);
+    GenerateHitVec(cliques_size_5,c5_masks);
+    
+
+    std::vector<Hitting_Vector_10240> consolidated_c2_masks;
+    std::vector<Hitting_Vector_8192> consolidated_c3_masks;
+    std::vector<Hitting_Vector_5120> consolidated_c4_masks;
+    std::vector<Hitting_Vector_2560> consolidated_c5_masks;
 
     std::vector<std::array<UnavoidableSet, 81>> dead_masks;
     PrecomputeDeadMasks(uas, dead_masks);
 
-    Hitting_Vector_10240  c2_state; 
-    Hitting_Vector_1280 uas_state;
-    Hitting_Vector_8192 c3_state;
-    
-    Hitting_Vector_5120 c4_state;
-    Hitting_Vector_2560 c5_state;
+    Hitting_Vector_1280  uas_state;
+    Hitting_Vector c2_state;
+    Hitting_Vector c3_state;
+    Hitting_Vector c4_state;
+    Hitting_Vector c5_state;
+
+    Hitting_Vector_10240 consolidated_c2_state;
+    Hitting_Vector_8192 consolidated_c3_state;
+    Hitting_Vector_5120 consolidated_c4_state;
+    Hitting_Vector_2560 consolidated_c5_state;
+
+
+    uas_state.init(uas.size());
+    c2_state.init(cliques_size_2.size());
+    c3_state.init(cliques_size_3.size());
+    c4_state.init(cliques_size_4.size());
+    c5_state.init(cliques_size_5.size());
 
     SearchContext ctx = {
-        uas, dead_masks,
-        uas_masks, c2_masks, c3_masks, c4_masks, c5_masks,
+        uas, dead_masks,uas_masks,
+        consolidated_c2_masks,consolidated_c3_masks,consolidated_c4_masks,consolidated_c5_masks,
+        c2_masks, c3_masks, c4_masks, c5_masks,
         cliques_size_2, cliques_size_3, cliques_size_4, cliques_size_5};
 
-    // If it returns true, we found a VALID, UNIQUE 17-clue puzzle.
+    
     if (solve_mhs_recursive(ctx,
-                            uas_state, c2_state, c3_state, c4_state, c5_state,
+                            uas_state, c2_state, c3_state, c4_state, c5_state
+                            ,consolidated_c2_state,consolidated_c3_state,
+                            consolidated_c4_state,consolidated_c5_state,
                             current_clues, dead_clues, 0, original_grid, false))
     {
         return 1;
@@ -552,10 +577,14 @@ void Searcher::generateCliques(std::vector<UnavoidableSet> &uas,
 
 bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
                                    Hitting_Vector_1280 &uas_state,
-                                   Hitting_Vector_10240 &c2_state, // Updated
-                                   Hitting_Vector_8192 &c3_state,  // Updated
-                                   Hitting_Vector_5120 &c4_state,  // Updated
-                                   Hitting_Vector_2560 &c5_state,
+                                   Hitting_Vector &c2_state,
+                                   Hitting_Vector &c3_state,
+                                   Hitting_Vector &c4_state,
+                                   Hitting_Vector &c5_state,
+                                   Hitting_Vector_10240 &consolidated_c2_state,
+                                   Hitting_Vector_8192 &consolidated_c3_state,
+                                   Hitting_Vector_5120 &consolidated_c4_state,
+                                   Hitting_Vector_2560 &consolidated_c5_state,
                                    UnavoidableSet current_clues,
                                    UnavoidableSet dead_clues,
                                    int count,
@@ -625,21 +654,16 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             }
         }
 
-        // --- Typen der Masken angepasst ---
         std::vector<Hitting_Vector_1280> next_uas_masks;
         GenerateHitVec(next_uas, next_uas_masks);
-
-        std::vector<Hitting_Vector_10240> next_c2_masks;
-        GenerateHitVec(next_c2, next_c2_masks);
-
-        std::vector<Hitting_Vector_8192> next_c3_masks;
-        GenerateHitVec(next_c3, next_c3_masks);
-
-        std::vector<Hitting_Vector_5120> next_c4_masks;
-        GenerateHitVec(next_c4, next_c4_masks);
-
-        std::vector<Hitting_Vector_2560> next_c5_masks;
-        GenerateHitVec(next_c5, next_c5_masks);
+        std::vector<Hitting_Vector_10240> consolidated_c2_masks;
+        GenerateHitVec(next_c2, consolidated_c2_masks);
+        std::vector<Hitting_Vector_8192> consolidated_c3_masks;
+        GenerateHitVec(next_c3, consolidated_c3_masks);
+        std::vector<Hitting_Vector_5120> consolidated_c4_masks;
+        GenerateHitVec(next_c4, consolidated_c4_masks);
+        std::vector<Hitting_Vector_2560> consolidated_c5_masks;
+        GenerateHitVec(next_c5, consolidated_c5_masks);
 
         // --- Typen der States angepasst ---
         Hitting_Vector_1280 next_uas_state;
@@ -654,19 +678,29 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
         next_c4_state_new.init(next_c4.size());
         next_c5_state_new.init(next_c5.size());
 
+        current_clues.ForEachCell([&](int idx) {        
+             next_c2_state_new.bitwise_OR(next_c2_state_new, consolidated_c2_masks[idx]);
+             next_c3_state_new.bitwise_OR(next_c3_state_new, consolidated_c3_masks[idx]);
+             next_c4_state_new.bitwise_OR(next_c4_state_new, consolidated_c4_masks[idx]);
+             next_c5_state_new.bitwise_OR(next_c5_state_new, consolidated_c5_masks[idx]);
+        });
+
         SearchContext next_ctx = {
             next_uas, next_dead_masks,
             next_uas_masks, 
-            next_c2_masks, next_c3_masks, next_c4_masks, next_c5_masks, // Übernimmt die neuen Vektortypen
+            consolidated_c2_masks, consolidated_c3_masks, consolidated_c4_masks, consolidated_c5_masks, 
+            ctx.c2_masks,ctx.c3_masks,ctx.c4_masks,ctx.c5_masks,
             next_c2, next_c3, next_c4, next_c5
         };
 
         // 4. Recurse with Optimized Data
         return solve_mhs_recursive(next_ctx,
-                                   next_uas_state, 
-                                   next_c2_state_new, 
-                                   next_c3_state_new, 
-                                   next_c4_state_new, 
+                                   next_uas_state,
+                                   c2_state,
+                                   c3_state, c4_state, c5_state,
+                                   next_c2_state_new,
+                                   next_c3_state_new,
+                                   next_c4_state_new,
                                    next_c5_state_new,
                                    current_clues, dead_clues, count, original_grid, true);
     }
@@ -682,58 +716,26 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     // --- C5 PRUNING (Tiefe 13) ---
     if (count == 13)
     {
-        // 1. Lokale Kopie erstellen (Bugfix!)
-        auto check_state = c5_state; 
-
-        // 2. Lazy Update auf die Kopie anwenden
-        current_clues.ForEachCell([&](int idx) {
-            check_state.bitwise_OR(check_state, ctx.c5_masks[idx]);
-        });
-
-        // 3. Prüfen
-        bool prune = check_state.has_unhit_sets();
-
-        if (prune) return false;
+        if (consolidated_c5_state.has_unhit_sets()) return false;
     }
 
     // --- C4 PRUNING (Tiefe 14) ---
     if (count == 14)
     {
-        auto check_state = c4_state; // Kopie!
-
-        current_clues.ForEachCell([&](int idx) {
-            check_state.bitwise_OR(check_state, ctx.c4_masks[idx]);
-        });
-        bool prune = check_state.has_unhit_sets();
-       
-        if (prune) return false;
+        if (consolidated_c4_state.has_unhit_sets()) return false;
     }
 
     // --- C3 PRUNING (Tiefe 15) ---
     if (count == 15)
     {
 
-        auto check_state = c3_state; // Kopie!
-
-        current_clues.ForEachCell([&](int idx) {
-            check_state.bitwise_OR(check_state, ctx.c3_masks[idx]);
-        });
-        bool prune = check_state.has_unhit_sets();
-
-        if (prune) return false;
+        if (consolidated_c3_state.has_unhit_sets()) return false;
     }
 
     // --- C2 PRUNING (Tiefe 16) ---
     if (count == 16)
     {
-        auto check_state = c2_state; // Kopie!
-
-        current_clues.ForEachCell([&](int idx) {
-            check_state.bitwise_OR(check_state, ctx.c2_masks[idx]);
-        });
-        bool prune = check_state.has_unhit_sets();
-
-        if (prune) return false;
+        if (consolidated_c2_state.has_unhit_sets()) return false;
     }
 
     // --- 1. Target Selection mit Dead Clues & state Vectoren ---
@@ -787,20 +789,14 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     // --- BASISFALL & VERIFIKATION ---
     // Wenn target_idx == -1 && count==17, haben wir alle bekannten Sets getroffen mit 17 Hinweisen
     if (target_idx == -1)
-    { 
-        
+    {    
         hit_found++;  
-
         if(hit_found%10==0){
-
-
             #pragma omp critical
             {
                 std::cout<<"T"<<omp_get_thread_num()<<"Hitting found: "<<hit_found<<std::endl;
             }
-
         }
-        
         // Wenn wir alle Sets getrtoffen Haben mit 17 Clues, lösung an den solver weitergeben
         if (count == CLUE_LIMIT)
         {
@@ -857,6 +853,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
 
                 if (solve_mhs_recursive(ctx,
                                         uas_state, c2_state, c3_state, c4_state, c5_state,
+                                        consolidated_c2_state,consolidated_c3_state,consolidated_c4_state,consolidated_c5_state,
                                         next_clues, next_dead_clues, count + 1, original_grid, consolidated))
                 {
                     found = true;
@@ -894,19 +891,54 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             return;
         }
 
-        Hitting_Vector_1280 next_uas_state;
-
-        next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
-
         UnavoidableSet next_clues = current_clues.WithClue(cell_index);
         UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
+        Hitting_Vector_1280 next_uas_state;
+        next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
 
-        if (solve_mhs_recursive(ctx, 
+        if (consolidated)
+        {
+        Hitting_Vector_10240 next_consolidated_c2_state;
+        Hitting_Vector_8192 next_consolidated_c3_state;
+        Hitting_Vector_5120 next_consolidated_c4_state;
+        Hitting_Vector_2560 next_consolidated_c5_state;
+
+        next_consolidated_c2_state.clone_and_or(consolidated_c2_state,ctx.consolidated_c2_masks[cell_index]);
+        next_consolidated_c3_state.clone_and_or(consolidated_c3_state,ctx.consolidated_c3_masks[cell_index]);
+        next_consolidated_c4_state.clone_and_or(consolidated_c4_state,ctx.consolidated_c4_masks[cell_index]);
+        next_consolidated_c5_state.clone_and_or(consolidated_c5_state,ctx.consolidated_c5_masks[cell_index]);
+
+         if (solve_mhs_recursive(ctx, 
                                 next_uas_state, c2_state, c3_state, c4_state, c5_state,
+                                next_consolidated_c2_state,next_consolidated_c3_state,next_consolidated_c4_state,next_consolidated_c5_state,
                                 next_clues, next_dead_clues, count + 1, original_grid, consolidated)) 
         {
             found = true;
-        } });
+        } 
+
+       
+        }
+        else
+        {
+        Hitting_Vector next_c2_state;
+        Hitting_Vector next_c3_state;
+        Hitting_Vector next_c4_state;
+        Hitting_Vector next_c5_state;
+
+        next_c2_state.clone_and_or(c2_state,ctx.c2_masks[cell_index]);
+        next_c3_state.clone_and_or(c3_state,ctx.c3_masks[cell_index]);
+        next_c4_state.clone_and_or(c4_state,ctx.c4_masks[cell_index]);
+        next_c5_state.clone_and_or(c5_state,ctx.c5_masks[cell_index]);
+
+         if (solve_mhs_recursive(ctx, 
+                                next_uas_state, next_c2_state, next_c3_state, next_c4_state, next_c5_state,
+                                consolidated_c2_state,consolidated_c3_state,consolidated_c4_state,consolidated_c5_state,
+                                next_clues, next_dead_clues, count + 1, original_grid, consolidated)) 
+        {
+            found = true;
+        } 
+        }
+    });
 
     return found;
 }
