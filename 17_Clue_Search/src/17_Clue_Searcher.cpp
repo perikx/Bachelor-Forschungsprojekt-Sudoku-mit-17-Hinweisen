@@ -823,7 +823,6 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
             return;
         }
 
-
         // Das hier ist der "teure" Teil der alten Version:
         // 5x Vektor kopieren und 5x AVX OR Operation
         Hitting_Vector next_uas_state;
@@ -841,8 +840,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
         Hitting_Vector next_c5_state;
         next_c5_state.clone_and_or(c5_state, ctx.c5_masks[cell_index]);
 
-       UnavoidableSet next_clues = current_clues;
-        next_clues.AddClue(cell_index);
+        UnavoidableSet next_clues = current_clues.WithClue(cell_index);
 
         UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
         if (solve_mhs_recursive(ctx, 

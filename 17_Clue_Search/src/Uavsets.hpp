@@ -36,22 +36,22 @@ struct UnavPat
    };
 
 
-struct UnavoidableSet {
+struct alignas(16) UnavoidableSet {
     // bits[0] holds indices 0-63
     // bits[1] holds indices 64-127 (we only use up to 80)
     uint64_t bits[2] = {0, 0}; 
 
-    void AddClue(int index) {
-        if (index < 64) {
-            bits[0] |= (1ULL << index);
-        } else {
-            bits[1] |= (1ULL << (index - 64));
-        }
+   inline void AddClue(int index) {
+        bits[index >> 6] |= (1ULL << (index & 63));
     }
 
-    bool isDisjointFrom(const UnavoidableSet& other) const {
-        return ((bits[0] & other.bits[0]) == 0) && 
-               ((bits[1] & other.bits[1]) == 0);
+    inline UnavoidableSet WithClue(int index) const {
+        UnavoidableSet copy = *this;
+        copy.bits[index >> 6] |= (1ULL << (index & 63));
+        return copy;
+    }
+    inline bool isDisjointFrom(const UnavoidableSet& other) const {
+        return ((bits[0] & other.bits[0]) || (bits[1] & other.bits[1])==0) ;
     }
 
     bool HasClue(int index) const {
@@ -63,7 +63,7 @@ struct UnavoidableSet {
     }
 
     //Für die Dead Clue Vectoren
-    int EffectiveSize(const UnavoidableSet& dead_clues) const {
+    inline int EffectiveSize(const UnavoidableSet& dead_clues) const {
         uint64_t eff0 = bits[0] & ~dead_clues.bits[0];
         uint64_t eff1 = bits[1] & ~dead_clues.bits[1];
         return __builtin_popcountll(eff0) + __builtin_popcountll(eff1);
@@ -105,7 +105,7 @@ struct UnavoidableSet {
     }
 
     //Für Higher Degree Unavoidable Sets (Cliquen)
-    UnavoidableSet Union(const UnavoidableSet& other) const {
+    inline UnavoidableSet Union(const UnavoidableSet& other) const {
     UnavoidableSet result;
     result.bits[0] = bits[0] | other.bits[0];
     result.bits[1] = bits[1] | other.bits[1];

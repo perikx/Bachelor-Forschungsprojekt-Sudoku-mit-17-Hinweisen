@@ -22,7 +22,7 @@
  * Es speichert für jedes Unavoidable Set ein einziges Bit (0 = nicht getroffen, 1 = getroffen).
  * Wenn wir 2000 Sets haben, nutzen wir ca. 32 Chunks à 64 Bit.
  */
-struct Hitting_Vector{
+struct alignas(32) Hitting_Vector{
    // Max bits needed for cliques (32768) / 64 = 512 chunks.
     // 512 * 8 bytes = 4KB. Safe for stack.
     static constexpr int MAX_CHUNKS = 512; 
