@@ -198,7 +198,7 @@ void Searcher::search()
 
         #pragma omp critical(logging)
         {
-
+            /*
             int count4 = 0;
             int count6 = 0;
             int count7 = 0;
@@ -238,11 +238,12 @@ void Searcher::search()
                       << " 10:" << count10
                       << " 11:" << count11
                       << " 12:" << count12 << std::endl;
-
+                  */
             std::cout << "[Progress] " << current_count << "/" << buffer.size()
                       << " | Grid Time: " << std::fixed << grid_seconds << "s" 
                       << " | Avg Speed: " << grids_per_sec << " grids/s"       
                       << std::endl;
+                      
         }
     }
     }
@@ -335,52 +336,6 @@ bool Searcher::readPacked(std::ifstream &in, Grid &g)
     g[80] = (lastByte >> 4) & 0x0F;
 
     return true;
-}
-
-
-/*
- * FUNKTION: InitHittingVectors
- * ----------------------------
- * Prinzip: Vorberechneter "Invertierter Index" (Lookup Table)
- *
- * Das Problem:
- * Die Rohdaten sagen uns: "Unavoidable Set 5 besteht aus den Zellen {A, B, C}".
- * Im Solver wählen wir aber eine Zelle (z.B. A) und wollen sofort wissen: 
- * "Welche Sets habe ich damit zerstört?"
- *
- * Die Lösung (Transponierung):
- * Wir drehen die Datenstruktur um. Wir erstellen für jede der 81 Zellen eine Bitmaske.
- * - Maske[Zelle_A] hat an Position 5 eine '1'.
- *
- * Der Performance-Gewinn:
- * Statt im Solver über tausende Sets zu iterieren ("Ist Zelle A in Set 1? In Set 2? ..."),
- * machen wir nur eine einzige, extrem schnelle Operation:
- * Current_State = Current_State | Maske[Zelle_A];
- *
- * Das macht das Update des Suchzustands von O(N) zu O(1) (konstante Zeit).
- */
-std::vector<Hitting_Vector> Searcher::InitHittingVectors(const std::vector<UnavoidableSet> &U)
-{
-    std::vector<Hitting_Vector> hitvec(81);
-    int m = U.size();
-
-    // 1. "create array hitvec[0..80]"
-    // Initialize all 81 vectors to hold 'm' bits (initially all 0)
-    for (int c = 0; c < 81; ++c)
-    {
-        hitvec[c].init(m);
-    }
-
-    for (int i = 0; i < m; ++i)
-    {
-        // Iterate over the cells (clues) in the i-th set
-        U[i].ForEachCell([&](int c)
-                         {
-            // Set the i-th bit for clue 'c'
-            hitvec[c].set_bit(i); });
-    }
-
-    return hitvec;
 }
 
 /*

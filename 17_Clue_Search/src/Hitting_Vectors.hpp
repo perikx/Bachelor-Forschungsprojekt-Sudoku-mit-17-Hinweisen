@@ -1,6 +1,6 @@
 #include <array>
 #include <iostream>
-#include <cstring> // Für std::memset
+#include <cstring> 
 #include <immintrin.h>
 
 // ==========================================
@@ -226,7 +226,7 @@ struct alignas(32) Hitting_Vector_384 {
 
 // ==========================================
 // 3. Hitting_Vector_1280 (1280 Bits)
-// Benötigt 20 Chunks. (20 ist durch 4 teilbar, passt perfekt für AVX)
+// Benötigt 20 Chunks. (20 ist durch 4 teilbar, passt besser für AVX)
 // ==========================================
 struct alignas(32) Hitting_Vector_1280 {
     static constexpr int MAX_CHUNKS = 20; 
