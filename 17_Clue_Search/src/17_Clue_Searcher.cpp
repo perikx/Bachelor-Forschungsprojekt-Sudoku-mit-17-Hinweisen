@@ -173,42 +173,7 @@ void Searcher::search()
     std::vector<UnavoidableSet> uas;
     get_Unavoidables(grid, uas);
 
-    /*
-    int count4=0;
-    int count6=0;
-    int count7=0;
-    int count8=0;
-    int count9=0;
-    int count10=0;
-    int count11=0;
-    int count12=0;
-
-    for(auto ua:uas){
-
-        if(ua.size()==4) count4++;
-        if(ua.size()==6) count6++;
-        if(ua.size()==7) count7++;
-        if(ua.size()==8) count8++;
-        if(ua.size()==9) count9++;
-        if(ua.size()==10) count10++;
-        if(ua.size()==11) count11++;
-        if(ua.size()==12) count12++;
-
-    }
-
-     #pragma omp critical
-    {
-        std::cout<<"UAS total:"<<uas.size()
-        <<" 4:"<<count4
-        <<" 6:"<<count6
-        <<" 7:"<<count7
-        <<" 8:"<<count8
-        <<" 9:"<<count9
-        <<" 10:"<<count10
-        <<" 11:"<<count11
-        <<" 12:"<<count12<<std::endl;
-    }
-   */
+   
 
     // Perform the search
 
@@ -233,7 +198,47 @@ void Searcher::search()
 
         #pragma omp critical(logging)
         {
-           
+
+            int count4 = 0;
+            int count6 = 0;
+            int count7 = 0;
+            int count8 = 0;
+            int count9 = 0;
+            int count10 = 0;
+            int count11 = 0;
+            int count12 = 0;
+
+            for (auto ua : uas)
+            {
+
+                if (ua.size() == 4)
+                    count4++;
+                if (ua.size() == 6)
+                    count6++;
+                if (ua.size() == 7)
+                    count7++;
+                if (ua.size() == 8)
+                    count8++;
+                if (ua.size() == 9)
+                    count9++;
+                if (ua.size() == 10)
+                    count10++;
+                if (ua.size() == 11)
+                    count11++;
+                if (ua.size() == 12)
+                    count12++;
+            }
+
+            std::cout << "UAS total:" << uas.size()
+                      << " 4:" << count4
+                      << " 6:" << count6
+                      << " 7:" << count7
+                      << " 8:" << count8
+                      << " 9:" << count9
+                      << " 10:" << count10
+                      << " 11:" << count11
+                      << " 12:" << count12 << std::endl;
+
             std::cout << "[Progress] " << current_count << "/" << buffer.size()
                       << " | Grid Time: " << std::fixed << grid_seconds << "s" 
                       << " | Avg Speed: " << grids_per_sec << " grids/s"       
@@ -790,6 +795,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     // Wenn target_idx == -1 && count==17, haben wir alle bekannten Sets getroffen mit 17 Hinweisen
     if (target_idx == -1)
     {    
+        /*
         hit_found++;  
         if(hit_found%10==0){
             #pragma omp critical
@@ -797,6 +803,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
                 std::cout<<"T"<<omp_get_thread_num()<<"Hitting found: "<<hit_found<<std::endl;
             }
         }
+        */
         // Wenn wir alle Sets getrtoffen Haben mit 17 Clues, lösung an den solver weitergeben
         if (count == CLUE_LIMIT)
         {
@@ -823,7 +830,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
                 }
                 return false;
             }
-            else if (solutions == 2)
+            else
             {
                 return false;
             }
