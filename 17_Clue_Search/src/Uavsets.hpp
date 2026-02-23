@@ -50,14 +50,8 @@ struct alignas(16) UnavoidableSet {
         copy.bits[index >> 6] |= (1ULL << (index & 63));
         return copy;
     }
-
-    inline UnavoidableSet WithClue(int index) const {
-        UnavoidableSet copy = *this;
-        copy.bits[index >> 6] |= (1ULL << (index & 63));
-        return copy;
-    }
     inline bool isDisjointFrom(const UnavoidableSet& other) const {
-        return ((bits[0] & other.bits[0]) || (bits[1] & other.bits[1])==0) ;
+        return ((bits[0] & other.bits[0])==0 && (bits[1] & other.bits[1])==0);
     }
 
     bool HasClue(int index) const {

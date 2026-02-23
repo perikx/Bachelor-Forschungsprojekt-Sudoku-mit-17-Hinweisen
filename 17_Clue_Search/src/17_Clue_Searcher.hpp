@@ -100,7 +100,7 @@ private:
                              bool consolidated);
 
     /*
-     * FUNKTION: GenerateHitVec
+     * FUNKTION: GenerateHitMask
      * ----------------------------
      * Prinzip: Vorberechneter "Invertierter Index" (Lookup Table)
      *
@@ -121,22 +121,9 @@ private:
      * Das macht das Update des Suchzustands von O(N) zu O(1) (konstante Zeit).
      */
 
-    static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_128> &hitvec)
-    {
-        hitvec.resize(81);
-        int m = U.size();
-        for (int c = 0; c < 81; ++c)
-        {
-            hitvec[c].init(m);
-        }
-        for (int i = 0; i < m; ++i)
-        {
-            U[i].ForEachCell([&](int c)
-                             { hitvec[c].set_bit(i); });
-        }
-}
 
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_384>& hitvec) {
+
+static void GenerateHitMask(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_1280>& hitvec) {
     hitvec.resize(81);
     int m = U.size();
     for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
@@ -145,7 +132,8 @@ static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hit
     }
 }
 
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_1280>& hitvec) {
+
+static void GenerateHitMask(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector>& hitvec) {
     hitvec.resize(81);
     int m = U.size();
     for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
@@ -154,7 +142,7 @@ static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hit
     }
 }
 
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_1536>& hitvec) {
+static void GenerateHitMask(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_10240>& hitvec) {
     hitvec.resize(81);
     int m = U.size();
     for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
@@ -163,7 +151,7 @@ static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hit
     }
 }
 
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector>& hitvec) {
+static void GenerateHitMask(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_8192>& hitvec) {
     hitvec.resize(81);
     int m = U.size();
     for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
@@ -172,7 +160,7 @@ static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hit
     }
 }
 
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_10240>& hitvec) {
+static void GenerateHitMask(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_5120>& hitvec) {
     hitvec.resize(81);
     int m = U.size();
     for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
@@ -181,25 +169,7 @@ static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hit
     }
 }
 
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_8192>& hitvec) {
-    hitvec.resize(81);
-    int m = U.size();
-    for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
-    for (int i = 0; i < m; ++i) {
-        U[i].ForEachCell([&](int c) { hitvec[c].set_bit(i); });
-    }
-}
-
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_5120>& hitvec) {
-    hitvec.resize(81);
-    int m = U.size();
-    for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
-    for (int i = 0; i < m; ++i) {
-        U[i].ForEachCell([&](int c) { hitvec[c].set_bit(i); });
-    }
-}
-
-static void GenerateHitVec(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_2560>& hitvec) {
+static void GenerateHitMask(const std::vector<UnavoidableSet> &U, std::vector<Hitting_Vector_2560>& hitvec) {
     hitvec.resize(81);
     int m = U.size();
     for (int c = 0; c < 81; ++c) { hitvec[c].init(m); }
