@@ -132,23 +132,19 @@ void Searcher::search()
         auto grid_end_time = std::chrono::high_resolution_clock::now();
 
         size_t current_count = ++processed_count;
+        std::chrono::duration<double> grid_duration = grid_end_time - grid_start_time;
+        double grid_seconds = grid_duration.count();
 
-        if (current_count <= 10 || current_count % 100 == 0)
+        auto now = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double> total_duration = now - total_start_time;
+        double total_seconds = total_duration.count();
+
+          #pragma omp critical(logging)
         {
-            std::chrono::duration<double> grid_duration = grid_end_time - grid_start_time;
-            double grid_seconds = grid_duration.count();
-
-            auto now = std::chrono::high_resolution_clock::now();
-            std::chrono::duration<double> total_duration = now - total_start_time;
-            double total_seconds = total_duration.count();
-
-             #pragma omp critical(logging)
-            {
-                std::cout << "[Progress] " << current_count << "/" << buffer.size()
-                          << " | Grid Time: " << std::fixed << grid_seconds << "s"
-                          << " Puzzles found: " << found 
-                          << std::endl;
-            }
+            std::cout << "[Progress] " << current_count << "/" << buffer.size()
+                      << " | Grid Time: " << std::fixed << grid_seconds << "s"
+                      << " Puzzles found: " << found
+                      << std::endl;
         }
     }
     std::cout << "Search Complete." << std::endl;
