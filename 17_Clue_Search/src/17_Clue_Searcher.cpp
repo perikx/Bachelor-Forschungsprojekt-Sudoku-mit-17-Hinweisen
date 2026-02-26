@@ -607,7 +607,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
    dann benötigen wir k+m Hinweise mindestens
    */
     // --- C5 PRUNING (Tiefe 13) ---
-    if (count == 13)
+    if (count == CLUE_LIMIT-5)
     {
         if (consolidated_c5_state.has_unhit_sets())
         {
@@ -616,7 +616,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     }
 
     // --- C4 PRUNING (Tiefe 14) ---
-    if (count == 14)
+    if (count == CLUE_LIMIT-4)
     {
         if (consolidated_c4_state.has_unhit_sets())
         {
@@ -625,7 +625,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     }
 
     // --- C3 PRUNING (Tiefe 15) ---
-    if (count == 15)
+    if (count == CLUE_LIMIT-3)
     {
 
         if (consolidated_c3_state.has_unhit_sets())
@@ -635,7 +635,7 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     }
 
     // --- C2 PRUNING (Tiefe 16) ---
-    if (count == 16)
+    if (count == CLUE_LIMIT-2)
     {
         if (consolidated_c2_state.has_unhit_sets())
         {
