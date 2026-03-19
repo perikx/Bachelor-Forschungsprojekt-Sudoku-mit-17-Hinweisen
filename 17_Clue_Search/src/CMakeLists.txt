@@ -1,8 +1,18 @@
 cmake_minimum_required(VERSION 3.10)
 project(17_Clue_Searcher)
 
+
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    message(STATUS "Setting build type to Release as none was specified.")
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build." FORCE)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+include(CheckIPOSupported)
+check_ipo_supported(RESULT result OUTPUT output)
 
 find_package(OpenMP REQUIRED)
 
@@ -18,6 +28,7 @@ set(SOURCES
     Unavoidables_In_Band.cpp
     17_Clue_Searcher.cpp
     Uavsets.cpp
+    unique.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../../ED_Generator/src/First_Band_Generator.cpp
 )
 
@@ -28,16 +39,20 @@ add_executable(17_Clue_Searcher ${SOURCES})
 target_link_libraries(17_Clue_Searcher PRIVATE OpenMP::OpenMP_CXX)
 
 if(MSVC)
-    target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot)
+    
+    target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot /arch:AVX2 /GL)
+    
+    target_compile_definitions(17_Clue_Searcher PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
-    target_compile_options(17_Clue_Searcher PRIVATE -fopenmp -O3 -march=native -funroll-loops)
+    # GCC/Clang
+    target_compile_options(17_Clue_Searcher PRIVATE -O3 -mavx -mpopcnt -funroll-loops -DNDEBUG)
 endif()
 
 #Für solver
-add_executable(solver solver.cpp)
+add_executable(solver unique.cpp solver.cpp)
 
 if(MSVC)
-    target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX2)
+    target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX)
 else()
     target_compile_options(solver PRIVATE -O3 -march=native)
 endif()

@@ -6,7 +6,6 @@
 int main() {
 
     Searcher searcher;
-    searcher.init();
 
     std::cout << "=== 17-Clue Searcher Generator ===\n";
     auto start_bands = std::chrono::high_resolution_clock::now();
