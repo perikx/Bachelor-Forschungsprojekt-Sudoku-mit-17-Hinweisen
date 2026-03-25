@@ -45,7 +45,7 @@ if(MSVC)
     target_compile_definitions(17_Clue_Searcher PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
     # GCC/Clang
-    target_compile_options(17_Clue_Searcher PRIVATE -O3 -mavx -mpopcnt -funroll-loops -DNDEBUG)
+    target_compile_options(17_Clue_Searcher PRIVATE -O3 -march=native -mavx2 -mpopcnt -mbmi -mbmi2 -funroll-loops -fomit-frame-pointer -DNDEBUG)
 endif()
 
 #Für solver
@@ -54,5 +54,5 @@ add_executable(solver unique.cpp solver.cpp)
 if(MSVC)
     target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX)
 else()
-    target_compile_options(solver PRIVATE -O3 -march=native)
+    target_compile_options(solver PRIVATE -O3 -march=native -mavx2 -mpopcnt -mbmi -mbmi2)
 endif()
