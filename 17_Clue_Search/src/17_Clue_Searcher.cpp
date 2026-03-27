@@ -1,34 +1,11 @@
 #include "17_Clue_Searcher.hpp"
 #include <omp.h>
-#include <sstream>
-#include <mutex>
 
 const int BAND_OFFSETS[3] = {0, 27, 54};
 const int BUFFER_SIZE = 50000;
 const int CLUE_LIMIT = 17; // Max clues
-static std::atomic<int> total_found{0};
+static int total_found = 0;
 static thread_local int Puzzles_found = 0;
-
-// Globaler Output-Buffer mit Mutex statt Datei pro Puzzle öffnen/schließen
-static std::mutex output_mutex;
-static std::vector<std::string> output_buffer;
-static constexpr int OUTPUT_FLUSH_THRESHOLD = 256;
-
-static void flush_output_buffer() {
-    if (output_buffer.empty()) return;
-    std::ofstream out_file("17_Clue_Puzzles_Output.txt", std::ios::app);
-    if (out_file.is_open()) {
-        for (const auto& s : output_buffer) {
-            out_file << s << "\n";
-        }
-        out_file.close();
-    }
-    output_buffer.clear();
-}
-
-// Thread-lokaler String-Buffer um Allokationen zu vermeiden
-static thread_local std::string tl_puzzle_str;
-static thread_local char tl_puzzle_buf[82];
 
 Searcher::Searcher() {}
 
@@ -137,7 +114,7 @@ void Searcher::search()
     std::atomic<size_t> processed_count{0};
     std::atomic<long long> total_duration_ms{0};
 
-#pragma omp parallel for schedule(dynamic, 1)
+#pragma omp parallel for schedule(dynamic, 1) reduction(+ : total_found)
     for (size_t k = 0; k < buffer.size(); ++k)
     {
         const Grid &grid = buffer[k];
@@ -170,13 +147,8 @@ void Searcher::search()
                       << std::endl;
         }
     }
-    // Restlichen Output-Buffer flushen
-    {
-        std::lock_guard<std::mutex> lock(output_mutex);
-        flush_output_buffer();
-    }
     std::cout << "Search Complete." << std::endl;
-    std::cout << "Total found: " << total_found.load() <<"/49158"<< std::endl;
+    std::cout << "Total found: " << total_found <<"/49158"<< std::endl;
 }
 
 void Searcher::extractBand(const Grid &g, int bandIdx, Band &out) const
@@ -630,35 +602,45 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
     }
 
     /*
-     * Generalisiertes Cliquen-Pruning:
-     * Wenn k Clues gesetzt wurden und es noch eine Clique der Größe m gibt,
-     * die nicht getroffen wurde, dann brauchen wir k+m Hinweise mindestens.
-     * Pruning feuert bei ALLEN anwendbaren Tiefen (>=), nicht nur exakt.
-     */
-    int remaining = CLUE_LIMIT - count;
-
-    if (consolidated)
+   Wenn k Clues gesetz wurden und es noch ein Clique
+   der Größe m existiert welche noch nicht von einem Clue getroffen wurde
+   dann benötigen wir k+m Hinweise mindestens
+   */
+    // --- C5 PRUNING (Tiefe 13) ---
+    if (count == (CLUE_LIMIT+1)-5)
     {
-        if (remaining < 5 && consolidated_c5_state.has_unhit_sets())
+        if (consolidated_c5_state.has_unhit_sets())
+        {
             return false;
-        if (remaining < 4 && consolidated_c4_state.has_unhit_sets())
-            return false;
-        if (remaining < 3 && consolidated_c3_state.has_unhit_sets())
-            return false;
-        if (remaining < 2 && consolidated_c2_state.has_unhit_sets())
-            return false;
+        }
     }
-    else
+
+    // --- C4 PRUNING (Tiefe 14) ---
+    if (count == (CLUE_LIMIT+1)-4)
     {
-        // Pre-consolidation: nutze die großen Clique-Vektoren
-        if (remaining < 5 && c5_state.has_unhit_sets())
+        if (consolidated_c4_state.has_unhit_sets())
+        {
             return false;
-        if (remaining < 4 && c4_state.has_unhit_sets())
+        }
+    }
+
+    // --- C3 PRUNING (Tiefe 15) ---
+    if (count == (CLUE_LIMIT+1)-3)
+    {
+
+        if (consolidated_c3_state.has_unhit_sets())
+        {
             return false;
-        if (remaining < 3 && c3_state.has_unhit_sets())
+        }
+    }
+
+    // --- C2 PRUNING (Tiefe 16) ---
+    if (count == (CLUE_LIMIT+1)-2)
+    {
+        if (consolidated_c2_state.has_unhit_sets())
+        {
             return false;
-        if (remaining < 2 && c2_state.has_unhit_sets())
-            return false;
+        }
     }
 
     // --- 1. Target Selection mit Dead Clues & state Vectoren ---
@@ -726,104 +708,146 @@ bool Searcher::solve_mhs_recursive(const SearchContext &ctx,
                                       { verify_grid[idx] = original_grid[idx]; });
 
             int solutions = GetNumberOfCompletionsOfPuzzle(grid_to_char(verify_grid));
+            // std::cout<<"num of solutions" << solutions<<std::endl;
+            //  Eindeutigkeit Checken
             if (solutions == 1)
             {
                 Puzzles_found++;
-                total_found.fetch_add(1, std::memory_order_relaxed);
-
-                // Puzzle-String in thread-lokalen Buffer schreiben
-                for (int i = 0; i < 81; ++i) {
-                    tl_puzzle_buf[i] = '0' + verify_grid[i];
-                }
-                tl_puzzle_buf[81] = '\0';
-
+                   #pragma omp critical
                 {
-                    std::lock_guard<std::mutex> lock(output_mutex);
-                    output_buffer.emplace_back(tl_puzzle_buf, 81);
-                    if (output_buffer.size() >= OUTPUT_FLUSH_THRESHOLD) {
-                        flush_output_buffer();
+                    total_found++;
+                    // 2. Datei im Append-Modus (Anhängen) öffnen
+                    std::ofstream out_file("17_Clue_Puzzles_Output.txt", std::ios::app);
+
+                    if (out_file.is_open())
+                    {
+                        // Das Puzzle als 81-Zeichen-String in die Datei schreiben
+                        for (int i = 0; i < 81; ++i)
+                        {
+                            out_file << (int)verify_grid[i];
+                        }
+                        out_file << "\n"; // Zeilenumbruch für das nächste Puzzle
+
+                        out_file.close();
+                    }
+                    else
+                    {
+                        std::cerr << "FEHLER: Konnte Output-Datei nicht oeffnen!" << std::endl;
                     }
                 }
+                return false;
             }
-            return false;
+            else
+            {
+                return false;
+            }
         }
         else
         {
-            // Sonderfall: Alle Sets getroffen aber < 17 Hinweise -> freie Zellen auffüllen
+            // Sonderfall falls alle Sets getroffen wurden aber weniger als 17 Hinweise gesetzt wurden dann suche nach einem Hinweis
+            bool found = false;
+
             for (int cell = 0; cell < 81; cell++)
             {
+                if (found)
+                    break; // Early exit if found
+
+                // If cell is already used
                 if (current_clues.HasClue(cell) || dead_clues.HasClue(cell))
                     continue;
 
+                // Prepare next recursion
                 UnavoidableSet next_clues = current_clues.WithClue(cell);
+                // std::cout<<"Cell added to Clues"<<cell<<std::endl;
+
                 UnavoidableSet next_dead_clues = dead_clues.WithClue(cell);
 
-                solve_mhs_recursive(ctx,
-                                    uas_state, c2_state, c3_state, c4_state, c5_state,
-                                    consolidated_c2_state, consolidated_c3_state, consolidated_c4_state, consolidated_c5_state,
-                                    next_clues, next_dead_clues, count + 1, original_grid, consolidated);
+                if (solve_mhs_recursive(ctx,
+                                        uas_state, c2_state, c3_state, c4_state, c5_state,
+                                        consolidated_c2_state, consolidated_c3_state, consolidated_c4_state, consolidated_c5_state,
+                                        next_clues, next_dead_clues, count + 1, original_grid, consolidated))
+                {
+                    found = true;
+                }
             }
-            return false;
+            return found;
         }
     }
 
     // --- 3. Branching mit Dead Clues ---
-    // Hitting-Vektoren EINMAL allokieren und pro Branch wiederverwenden
-    // (nur ein Branch ist gleichzeitig aktiv, da sequenziell iteriert wird)
-    Hitting_Vector_1280 next_uas_state;
+    bool found = false;
+    ctx.uas[target_idx].ForEachCell([&](int cell_index)
+                                    {
+        if (found) return;
 
-    if (consolidated)
-    {
-        Hitting_Vector_10240 next_c2;
-        Hitting_Vector_8192 next_c3;
-        Hitting_Vector_5120 next_c4;
-        Hitting_Vector_2560 next_c5;
+        // --- LOGIK: DEAD CLUES (Symmetriebrechung) ---
+        /*
+         * Check: "Habe ich diese Zelle schon ausgeschlossen?"
+         *
+         * dead_clues enthält zwei Arten von verbotenen Zellen:
+         * 1. Bereits gewählte Clues (wir können eine Zelle nicht 2x wählen).
+         * 2. "Lexikographisch kleinere" Zellen aus früheren Entscheidungen.
+         *
+         * Beispiel:
+         * Ziel-Set hat Zellen {10, 20, 30}.
+         * - Branch 1 wählt 10. Alles ok.
+         * - Branch 2 wählt 20. Hier MUSS Zelle 10 "tot" sein.
+         * Warum? Hätten wir 10 gewollt, hätten wir sie in Branch 1 gewählt.
+         * Würden wir jetzt 20 wählen und später zufällig die 10 (für ein anderes Set),
+         * hätten wir das Set {10, 20}. Aber das Set {10, 20} wurde bereits
+         * in Branch 1 (Start mit 10 -> später 20) gefunden.
+         *
+         */
+        if (dead_clues.HasClue(cell_index)) {
+            return;
+        }
 
-        ctx.uas[target_idx].ForEachCell([&](int cell_index)
+        UnavoidableSet next_clues = current_clues.WithClue(cell_index);
+        UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
+        Hitting_Vector_1280 next_uas_state;
+        next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
+
+        
+        if (consolidated)
         {
-            if (dead_clues.HasClue(cell_index)) return;
+        Hitting_Vector_10240 next_consolidated_c2_state;
+        Hitting_Vector_8192 next_consolidated_c3_state;
+        Hitting_Vector_5120 next_consolidated_c4_state;
+        Hitting_Vector_2560 next_consolidated_c5_state;
 
-            UnavoidableSet next_clues = current_clues.WithClue(cell_index);
-            UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
+        next_consolidated_c2_state.clone_and_or(consolidated_c2_state,ctx.consolidated_c2_masks[cell_index]);
+        next_consolidated_c3_state.clone_and_or(consolidated_c3_state,ctx.consolidated_c3_masks[cell_index]);
+        next_consolidated_c4_state.clone_and_or(consolidated_c4_state,ctx.consolidated_c4_masks[cell_index]);
+        next_consolidated_c5_state.clone_and_or(consolidated_c5_state,ctx.consolidated_c5_masks[cell_index]);
 
-            next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
-            next_c2.clone_and_or(consolidated_c2_state, ctx.consolidated_c2_masks[cell_index]);
-            next_c3.clone_and_or(consolidated_c3_state, ctx.consolidated_c3_masks[cell_index]);
-            next_c4.clone_and_or(consolidated_c4_state, ctx.consolidated_c4_masks[cell_index]);
-            next_c5.clone_and_or(consolidated_c5_state, ctx.consolidated_c5_masks[cell_index]);
-
-            solve_mhs_recursive(ctx,
+         if (solve_mhs_recursive(ctx, 
                                 next_uas_state, c2_state, c3_state, c4_state, c5_state,
-                                next_c2, next_c3, next_c4, next_c5,
-                                next_clues, next_dead_clues, count + 1, original_grid, consolidated);
-        });
-    }
-    else
-    {
-        Hitting_Vector next_c2;
-        Hitting_Vector next_c3;
-        Hitting_Vector next_c4;
-        Hitting_Vector next_c5;
-
-        ctx.uas[target_idx].ForEachCell([&](int cell_index)
+                                next_consolidated_c2_state,next_consolidated_c3_state,next_consolidated_c4_state,next_consolidated_c5_state,
+                                next_clues, next_dead_clues, count + 1, original_grid, consolidated)) 
         {
-            if (dead_clues.HasClue(cell_index)) return;
+            found = true;
+        } 
+        }
+        else
+        {
+        Hitting_Vector next_c2_state;
+        Hitting_Vector next_c3_state;
+        Hitting_Vector next_c4_state;
+        Hitting_Vector next_c5_state;
 
-            UnavoidableSet next_clues = current_clues.WithClue(cell_index);
-            UnavoidableSet next_dead_clues = dead_clues.Union(ctx.dead_masks[target_idx][cell_index]);
+        next_c2_state.clone_and_or(c2_state,ctx.c2_masks[cell_index]);
+        next_c3_state.clone_and_or(c3_state,ctx.c3_masks[cell_index]);
+        next_c4_state.clone_and_or(c4_state,ctx.c4_masks[cell_index]);
+        next_c5_state.clone_and_or(c5_state,ctx.c5_masks[cell_index]);
 
-            next_uas_state.clone_and_or(uas_state, ctx.uas_masks[cell_index]);
-            next_c2.clone_and_or(c2_state, ctx.c2_masks[cell_index]);
-            next_c3.clone_and_or(c3_state, ctx.c3_masks[cell_index]);
-            next_c4.clone_and_or(c4_state, ctx.c4_masks[cell_index]);
-            next_c5.clone_and_or(c5_state, ctx.c5_masks[cell_index]);
+         if (solve_mhs_recursive(ctx, 
+                                next_uas_state, next_c2_state, next_c3_state, next_c4_state, next_c5_state,
+                                consolidated_c2_state,consolidated_c3_state,consolidated_c4_state,consolidated_c5_state,
+                                next_clues, next_dead_clues, count + 1, original_grid, consolidated)) 
+        {
+            found = true;
+        } 
+        } });
 
-            solve_mhs_recursive(ctx,
-                                next_uas_state, next_c2, next_c3, next_c4, next_c5,
-                                consolidated_c2_state, consolidated_c3_state, consolidated_c4_state, consolidated_c5_state,
-                                next_clues, next_dead_clues, count + 1, original_grid, consolidated);
-        });
-    }
-
-    return false;
+    return found;
 }
