@@ -38,14 +38,45 @@ add_executable(17_Clue_Searcher ${SOURCES})
 # Link OpenMP
 target_link_libraries(17_Clue_Searcher PRIVATE OpenMP::OpenMP_CXX)
 
+# --- CPU Feature Detection ---
+include(CheckCXXCompilerFlag)
+
+# Detect AVX2 support
+check_cxx_compiler_flag("-mavx2" COMPILER_SUPPORTS_AVX2)
+
+# Check if CPU actually has AVX2 at configure time
+if(COMPILER_SUPPORTS_AVX2)
+    try_run(AVX2_RUN_RESULT AVX2_COMPILE_RESULT
+        ${CMAKE_BINARY_DIR}/avx2_check
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/check_avx2.cpp
+        COMPILE_DEFINITIONS -mavx2
+    )
+    if(AVX2_RUN_RESULT EQUAL 0 AND AVX2_COMPILE_RESULT)
+        set(HAS_AVX2 TRUE)
+    else()
+        set(HAS_AVX2 FALSE)
+    endif()
+else()
+    set(HAS_AVX2 FALSE)
+endif()
+
+# Set flags based on detected features
+if(HAS_AVX2)
+    message(STATUS "AVX2 detected — using AVX2 + BMI flags")
+    set(ARCH_FLAGS -march=native -mavx2 -mpopcnt -mbmi -mbmi2)
+else()
+    message(STATUS "AVX2 NOT detected — falling back to AVX")
+    set(ARCH_FLAGS -march=native -mavx -mpopcnt)
+endif()
+
 if(MSVC)
-    
+
     target_compile_options(17_Clue_Searcher PRIVATE /O2 /Oi /Ot /arch:AVX2 /GL)
-    
+
     target_compile_definitions(17_Clue_Searcher PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
-    # GCC/Clang
-    target_compile_options(17_Clue_Searcher PRIVATE -O3 -march=native -mavx2 -mpopcnt -mbmi -mbmi2 -funroll-loops -fomit-frame-pointer -DNDEBUG)
+    # GCC/Clang — flags chosen automatically based on CPU
+    target_compile_options(17_Clue_Searcher PRIVATE -O3 ${ARCH_FLAGS} -funroll-loops -fomit-frame-pointer -DNDEBUG)
 endif()
 
 #Für solver
@@ -54,5 +85,5 @@ add_executable(solver unique.cpp solver.cpp)
 if(MSVC)
     target_compile_options(solver PRIVATE /O2 /Oi /Ot /arch:AVX)
 else()
-    target_compile_options(solver PRIVATE -O3 -march=native -mavx2 -mpopcnt -mbmi -mbmi2)
+    target_compile_options(solver PRIVATE -O3 ${ARCH_FLAGS})
 endif()
