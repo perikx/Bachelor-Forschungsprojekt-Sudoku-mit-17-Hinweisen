@@ -1,11 +1,66 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
+#include <cctype>
 
 #include "bb_sudoku_solver_metrics.h"
 
 namespace
 {
+std::string TrimWhitespace( const std::string& s )
+   {
+   std::string out;
+   out.reserve( s.size() );
+   for ( char c : s )
+      if ( !std::isspace( static_cast<unsigned char>( c ) ) )
+         out.push_back( c );
+   return out;
+   }
+
+bool IsValidPuzzleString( const std::string& s )
+   {
+   if ( s.size() != 81 )
+      return false;
+   for ( char c : s )
+      if ( c != '.' && ( c < '1' || c > '9' ) )
+         return false;
+   return true;
+   }
+
+bool LoadPuzzlesFromTextFile( const char* path, std::vector<std::string>& puzzles )
+   {
+   std::ifstream input( path );
+   if ( !input )
+      return false;
+
+   std::string line;
+   while ( std::getline( input, line ) )
+      {
+      std::string cleaned = TrimWhitespace( line );
+      if ( cleaned.empty() )
+         continue;
+      if ( cleaned.size() == 81 )
+         {
+         if ( IsValidPuzzleString( cleaned ) )
+            puzzles.push_back( cleaned );
+         continue;
+         }
+      if ( cleaned.size() > 81 && cleaned.size() % 81 == 0 )
+         {
+         for ( size_t pos = 0; pos < cleaned.size(); pos += 81 )
+            {
+            std::string puzzle = cleaned.substr( pos, 81 );
+            if ( IsValidPuzzleString( puzzle ) )
+               puzzles.push_back( puzzle );
+            }
+         continue;
+         }
+      }
+
+   return !puzzles.empty();
+   }
+
 bool LoadPuzzleFromBinaryFile( const char* path, std::string& puzzle )
    {
    std::ifstream input( path, std::ios::binary );
@@ -33,8 +88,8 @@ void PrintGrid( const unsigned solution[81] )
 
 void PrintMetrics( const BritSolverMetrics& metrics )
    {
+   std::cout << "difficulty score: " << ComputeBritSolverDifficultyScore( metrics ) << " (1 = easy, 12 = hard)" << '\n';
    std::cout << "difficulty: " << ClassifyBritSolverDifficulty( metrics ) << '\n';
-   std::cout << "givens: " << metrics.givens << '\n';
    std::cout << "queued singles: " << metrics.queuedSingles << '\n';
    std::cout << "processed singles: " << metrics.processedSingles << '\n';
    std::cout << "naked singles found: " << metrics.nakedSinglesFound << '\n';
@@ -44,39 +99,43 @@ void PrintMetrics( const BritSolverMetrics& metrics )
    std::cout << "backtrack steps: " << metrics.backtrackSteps << '\n';
    std::cout << "contradictions: " << metrics.contradictions << '\n';
    std::cout << "max depth reached: " << metrics.maxDepthReached << '\n';
-   std::cout << "cells solved: " << metrics.cellsSolved << '\n';
    std::cout << "solutions found: " << metrics.solutionsFound << '\n';
    }
 }
 
-int main()
+int main( int argc, char* argv[] )
    {
-   // Name der Puzzle-Datei im aktuellen Ordner.
-   // Hier einfach die Datei eintragen, die bewertet werden soll.
-   const char* puzzlePath = "17_clue_puzzle.txt";
-   std::string puzzle;
+   const char* puzzlePath = argc >= 2 ? argv[1] : "17_Clue_Puzzles.txt";
+   std::vector<std::string> puzzles;
 
-   if ( !LoadPuzzleFromBinaryFile( puzzlePath, puzzle ) )
+   if ( !LoadPuzzlesFromTextFile( puzzlePath, puzzles ) )
       {
-      std::cerr << "failed to read 81-byte puzzle from " << puzzlePath << '\n';
-      return 1;
+      std::string singlePuzzle;
+      if ( !LoadPuzzleFromBinaryFile( puzzlePath, singlePuzzle ) )
+         {
+         std::cerr << "failed to read puzzles from " << puzzlePath << '\n';
+         return 1;
+         }
+      if ( IsValidPuzzleString( singlePuzzle ) )
+         puzzles.push_back( singlePuzzle );
       }
 
    BritSolverInstrumented solver;
-   BritSolverMetrics metrics = {};
    unsigned completions[2][81] = {};
 
-   int solutionCount = solver.GetNumberOfCompletions( puzzle.c_str(), completions, metrics );
-
-   std::cout << "puzzle file: " << puzzlePath << '\n';
-   std::cout << "puzzle: " << puzzle << '\n';
-   std::cout << "solution count: " << solutionCount << '\n';
-   PrintMetrics( metrics );
-
-   if ( solutionCount > 0 )
+   std::cout << "index\tscore\tguesses\tbacktracks\thiddenSingles\tsolutions\n";
+   for ( size_t i = 0; i < puzzles.size(); ++i )
       {
-      std::cout << "solution:\n";
-      PrintGrid( completions[0] );
+      BritSolverMetrics metrics = {};
+      int solutionCount = solver.GetNumberOfCompletions( puzzles[i].c_str(), completions, metrics );
+      int score = ComputeBritSolverDifficultyScore( metrics );
+      std::cout << (i + 1)
+                << '\t' << score
+                << '\t' << metrics.guessesMade
+                << '\t' << metrics.backtrackSteps
+                << '\t' << metrics.hiddenSinglesFound
+                << '\t' << solutionCount
+                << '\n';
       }
 
    return 0;

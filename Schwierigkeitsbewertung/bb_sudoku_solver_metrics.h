@@ -42,19 +42,45 @@ inline BritSolverMetrics MakeEmptyBritSolverMetrics()
    return metrics;
    }
 
-inline const char* ClassifyBritSolverDifficulty( const BritSolverMetrics& metrics )
+inline int ComputeBritSolverDifficultyScore( const BritSolverMetrics& metrics )
    {
-   if ( metrics.solutionsFound == 0 )
-      return "unsolved";
    if ( metrics.guessesMade == 0 )
       {
       if ( metrics.hiddenSinglesFound == 0 )
-         return "easy";
+         return 1;
+      if ( metrics.hiddenSinglesFound <= 2 )
+         return 2;
+      if ( metrics.hiddenSinglesFound <= 4 )
+         return 3;
+      if ( metrics.hiddenSinglesFound <= 6 )
+         return 4;
       if ( metrics.hiddenSinglesFound <= 8 )
-         return "medium";
-      return "hard";
+         return 5;
+      return 6;
       }
-   if ( metrics.guessesMade <= 2 && metrics.backtrackSteps == 0 )
+
+   int score = 6 + ( metrics.guessesMade < 6 ? metrics.guessesMade : 6 );
+   if ( metrics.backtrackSteps > 0 )
+      score += 1;
+   if ( metrics.maxDepthReached >= 4 )
+      score += 1;
+   if ( metrics.contradictions > 0 )
+      score += 1;
+   if ( score > 12 )
+      score = 12;
+   return score;
+   }
+
+inline const char* ClassifyBritSolverDifficulty( const BritSolverMetrics& metrics )
+   {
+   int score = ComputeBritSolverDifficultyScore( metrics );
+   if ( score <= 2 )
+      return "easy";
+   if ( score <= 5 )
+      return "medium";
+   if ( score <= 8 )
+      return "hard";
+   if ( score <= 10 )
       return "expert";
    return "extreme";
    }
