@@ -87,3 +87,22 @@ if(MSVC)
 else()
     target_compile_options(solver PRIVATE -O3 ${ARCH_FLAGS})
 endif()
+
+#Für MinLex Canonicalizer
+add_executable(minlex minlex.cpp)
+
+if(MSVC)
+    target_compile_options(minlex PRIVATE /O2 /Oi /Ot /arch:AVX2)
+else()
+    target_compile_options(minlex PRIVATE -O3 ${ARCH_FLAGS} -funroll-loops)
+endif()
+
+#Für MinLex Puzzle Canonicalizer (handles empty cells)
+add_executable(minlex_puzzle minlex_puzzle.cpp)
+
+if(MSVC)
+    target_compile_options(minlex_puzzle PRIVATE /O2 /Oi /Ot /arch:AVX2)
+else()
+    target_compile_options(minlex_puzzle PRIVATE -O3 ${ARCH_FLAGS} -funroll-loops)
+endif()
+

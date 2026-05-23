@@ -17,6 +17,7 @@
 #include <set>
 #include <chrono>
 #include <atomic>
+#include <sstream>
 
 
 //Wrapper für die verschiedenen Variablen die der MHS braucht

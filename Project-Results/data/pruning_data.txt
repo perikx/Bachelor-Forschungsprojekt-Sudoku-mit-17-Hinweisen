@@ -1,0 +1,7 @@
+
+Nur mit dem Band Clues approach:
+
+=== 17-Clue Searcher Generator ===
+Starting Global Search on all ED Sudokus...
+Search Complete 47169 wurden gepruned
+Time Elapsed: 699.64

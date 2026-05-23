@@ -4,15 +4,22 @@
 #include <algorithm>
 #include <fstream>
 #include <chrono>
-
-extern int GetNumberOfCompletionsOfPuzzle( char const* puzzle );
+#include "bb_sudoku_solver.h"
+#include "bb_sudoku_tables.h"
 
 int main() {
-    std::string filename="17_Clue_Puzzles.txt";
+    std::string filename="17_Clue_Puzzles_Output.txt";
+    std::string outFilename="17_Clue_Solutions_Output.txt";
     
     std::ifstream infile(filename);
     if (!infile.is_open()) {
         std::cerr << "Error: Could not open file " << filename << std::endl;
+        return 1;
+    }
+
+    std::ofstream outfile(outFilename);
+    if (!outfile.is_open()) {
+        std::cerr << "Error: Could not open output file " << outFilename << std::endl;
         return 1;
     }
 
@@ -25,7 +32,7 @@ int main() {
    
     auto start = std::chrono::high_resolution_clock::now();
 
-    std::cout << "Validating puzzles..." << std::endl;
+    std::cout << "Validating puzzles and saving solutions..." << std::endl;
 
     while (std::getline(infile, line)) {
        
@@ -35,13 +42,25 @@ int main() {
         if (line.length() >= 81) {
             std::string puzzleStr = line.substr(0, 81);
             
-            // Call the external solver
-            int solutions = GetNumberOfCompletionsOfPuzzle(puzzleStr.c_str());
+            // Use BritSolver directly to get the solution grid
+            BritSolver solver;
+            unsigned completions[2][81];
+            int solutions = solver.GetNumberOfCompletions(puzzleStr.c_str(), completions);
             
             total_processed++;
 
             if (solutions == 1) {
                 valid_unique++;
+
+                // Convert the solution grid to a string
+                std::string solutionStr;
+                solutionStr.reserve(81);
+                for (int i = 0; i < 81; i++) {
+                    solutionStr += static_cast<char>('0' + B2V[completions[0][i]]);
+                }
+
+                // Write puzzle and solution to output file
+                outfile << puzzleStr << "," << solutionStr << "\n";
             } 
             else if (solutions > 1) {
                 multiple_solutions++;
@@ -64,6 +83,7 @@ int main() {
     }
 
     infile.close();
+    outfile.close();
 
     std::cout << "\n--- Validation Summary ---" << std::endl;
     std::cout << "Total Puzzles Checked: " << total_processed << std::endl;
@@ -71,6 +91,7 @@ int main() {
     std::cout << "Invalid (Multiple Solutions): " << multiple_solutions << std::endl;
     std::cout << "Invalid (No Solution): " << no_solution << std::endl;
     std::cout << "Solver Errors (-1): " << errors << std::endl;
+    std::cout << "Solutions saved to: " << outFilename << std::endl;
 
     auto end= std::chrono::high_resolution_clock::now();
 

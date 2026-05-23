@@ -87,76 +87,71 @@ void Searcher::transposeGrid(const Grid &g, Grid &out)
     }
 }
 
-// --- SEARCH ---
+// Hilfsstruktur, um das Grid mit seiner Anzahl an 4er-UAS zu verknüpfen
+struct GridWithUASCount {
+    Grid grid;
+    int uas4_count;
+};
+
+
+// --- SEARCH / SPLIT ---
+// --- SEARCH / SPLIT ---
 void Searcher::search()
 {
-    std::cout << "Starting Full Search..." << std::endl;
-
+    std::cout << "Starting Grid Analysis and Splitting..." << std::endl;
     std::cout << "Hardware Concurrency: " << omp_get_max_threads() << " Threads" << std::endl;
+    
     std::vector<Grid> buffer;
     buffer.reserve(50000);
 
-    std::cout << "Loading Grids into memory" << std::endl;
+    std::cout << "Loading Grids into memory..." << std::endl;
 
-    std::string filename = "17_Candidates.bin";
-    std::ifstream file(filename, std::ios::binary);
-    if (!file.is_open())
-        std::cerr << "Cannot open file";
+    std::string in_filename = "17_Candidates_1.bin";
+    std::ifstream file(in_filename, std::ios::binary);
+    if (!file.is_open()) {
+        std::cerr << "Cannot open input file " << in_filename << std::endl;
+        return;
+    }
 
     Grid g;
+    // Angenommen, readPacked liest erfolgreich aus file in g
     while (readPacked(file, g))
     {
         buffer.push_back(g);
     }
+    file.close();
 
-    std::cout << "Successfully loaded " << buffer.size() << " grids." << std::endl;
+    size_t total_grids = buffer.size();
+    std::cout << "Successfully loaded " << total_grids << " grids." << std::endl;
+    std::cout << "Calculating Unavoidable Sets (parallel)..." << std::endl;
 
-    std::atomic<size_t> processed_count{0};
-    std::atomic<long long> total_duration_ms{0};
+    std::vector<GridWithUASCount> analyzed_grids(total_grids);
 
-#pragma omp parallel for schedule(dynamic, 1) reduction(+ : total_found)
-    for (size_t k = 0; k < buffer.size(); ++k)
+    // 1. Parallel die 4er-UAS für jedes Grid ermitteln
+    #pragma omp parallel for schedule(dynamic, 1)
+    for (size_t k = 0; k < total_grids; ++k)
     {
         const Grid &grid = buffer[k];
-
-        auto total_start_time = std::chrono::high_resolution_clock::now();
-
-        auto grid_start_time = std::chrono::high_resolution_clock::now();
-
         std::vector<UnavoidableSet> uas;
+        
         get_Unavoidables(grid, uas);
 
-        // Perform the search
-        int found = Minimal_Hitting_Set(uas, grid);
+        int count_4 = 0;
+        for (const auto& set : uas) {
+            if (set.size() == 4) {
+                count_4++;
+            }
+        }
 
-        auto grid_end_time = std::chrono::high_resolution_clock::now();
+        analyzed_grids[k].grid = grid;
+        analyzed_grids[k].uas4_count = count_4;
 
-        size_t current_count = ++processed_count;
-        std::chrono::duration<double> grid_duration = grid_end_time - grid_start_time;
-        double grid_seconds = grid_duration.count();
-
-        auto now = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double> total_duration = now - total_start_time;
-        double total_seconds = total_duration.count();
-
-          #pragma omp critical(logging)
+        #pragma omp critical 
         {
-            std::cout << "[Progress] " << current_count << "/" << buffer.size()
-                      << " | Grid Time: " << std::fixed << grid_seconds << "s"
-                      << " Puzzles found: " << found
-                      << std::endl;
+            std::cout<<"Index: " <<k << " Size 4 Uas: " << count_4<<std::endl;
         }
     }
-    std::cout << "Search Complete." << std::endl;
-    std::cout << "Total found: " << total_found <<"/49158"<< std::endl;
 }
-
-void Searcher::extractBand(const Grid &g, int bandIdx, Band &out) const
-{
-    if (bandIdx < 0 || bandIdx > 2)
-        return;
-    std::memcpy(out.data(), g.data() + BAND_OFFSETS[bandIdx], 27);
-};
 
 void Searcher::extractStack(const Grid &g, int stackIdx, Band &out) const
 {

@@ -14,6 +14,11 @@ src/*
 .vscode/
 
 build/
+build_*/
+
+# Compiled binaries (no extension = Linux ELF)
+17_Clue_Searcher
+17_Clue_Searcher_*
 
 # Compiled Object files
 *.slo
