@@ -35,21 +35,18 @@ def main():
     print("=" * 70)
 
     known = load_puzzles_set("17_Clue_Puzzles.txt")
-    user_ml = load_puzzles_set("user_puzzles_minlex.txt")
+    found_ml = load_puzzles_set("our_puzzles_minlex.txt")
 
-    # Also load mapping
-    raw_list = load_puzzles_list("user_puzzles_merged.txt")
-    ml_list = load_puzzles_list("user_puzzles_minlex.txt")
+    raw_list = load_puzzles_list("our_puzzles_merged.txt")
+    ml_list = load_puzzles_list("our_puzzles_minlex.txt")
     raw_to_ml = dict(zip(raw_list, ml_list))
-    
-    surplus = sorted(user_ml - known)
-    missing = sorted(known - user_ml)
+
+    surplus = sorted(found_ml - known)
+    missing = sorted(known - found_ml)
 
     print(f"\nSurplus: {len(surplus)}")
     print(f"Missing: {len(missing)}")
 
-    # Hypothesis 1: Maybe they're the same puzzles but with different empty-cell notation
-    print("\n--- Check 1: Empty-cell notation difference ---")
     surplus_norm = {normalize_empty(p) for p in surplus}
     missing_norm = {normalize_empty(p) for p in missing}
     norm_overlap = surplus_norm & missing_norm
@@ -112,7 +109,6 @@ def main():
                     relabel_matches += 1
     print(f"  Relabel matches found (first 20 patterns): {relabel_matches}")
 
-    # Hypothesis 3: Show first few pairs to investigate manually
     print("\n--- Sample comparisons ---")
     for i in range(min(5, len(surplus))):
         sp = surplus[i]
@@ -131,16 +127,9 @@ def main():
         else:
             print(f"  No matching pattern in missing set")
 
-    # Hypothesis 4: Check if the difference is in relabeling order
-    # (our tool uses first-seen order reading left-to-right;
-    #  the known list might use a different convention, e.g., 
-    #  the canonical form where the SOLVED grid's top-left is 123456789)
     print("\n--- Check 3: Relabeling convention ---")
     print("  Our tool relabels digits in first-seen order (left to right, top to bottom)")
     print("  The known list may use a different convention.")
-    
-    # Count how many can be explained by just a different relabeling
-    # (same clue pattern + valid digit permutation)
     print("\n  Checking all surplus/missing pairs for relabeling matches...")
     total_relabel_matches = 0
     matched_surplus = set()
@@ -185,9 +174,8 @@ def main():
     print(f"  Unmatched missing: {len(missing) - len(matched_missing)}")
 
     if total_relabel_matches == len(surplus):
-        print(f"\n  ** ALL 1505 mismatches are explained by different digit relabeling! **")
-        print(f"  Your puzzles are correct, just in a different canonical form.")
-        print(f"  The known list uses a different relabeling convention than our tool.")
+        print(f"\n  ** ALL mismatches explained by different digit relabeling. **")
+        print(f"  Puzzles are correct, just in a different canonical form than the known list.")
 
 
 if __name__ == "__main__":

@@ -1,22 +1,25 @@
 """
-merge_and_dedup.py — Merge all user puzzle files and remove exact duplicates
+Merges all puzzle output files and removes exact-string duplicates.
 """
-import sys
+import os
 
-files = [
-    r"C:\Users\Yussuf\Desktop\17-Clue-Search_Results\Endergebnis - Kopie\17_Clue_Puzzles_Output.txt",
-    r"C:\Users\Yussuf\Desktop\17-Clue-Search_Results\2_Suche\alghero\17_Clue_Search\17_Clue_Puzzles_Output.txt",
-    r"C:\Users\Yussuf\Desktop\17-Clue-Search_Results\2_Suche\Nekton\17_Clue_Puzzles_Output.txt",
+PUZZLE_FILES = [
+    os.path.join(os.path.dirname(__file__), "..", "Raw_Search_Output",
+                 "Run_1_Nekton_23k", "17_Clue_Puzzles_Output.txt"),
+    os.path.join(os.path.dirname(__file__), "..", "Raw_Search_Output",
+                 "Run_2_Alghero_Nekton", "alghero", "17_Clue_Search", "17_Clue_Puzzles_Output.txt"),
+    os.path.join(os.path.dirname(__file__), "..", "Raw_Search_Output",
+                 "Run_2_Alghero_Nekton", "Nekton", "17_Clue_Puzzles_Output.txt"),
 ]
 
-output = "user_puzzles_merged.txt"
+OUTPUT = os.path.join(os.path.dirname(__file__), "..", "Canonicalization", "our_puzzles_merged.txt")
 
 seen = set()
 total = 0
 dupes = 0
 
-with open(output, 'w') as out:
-    for fp in files:
+with open(OUTPUT, 'w') as out:
+    for fp in PUZZLE_FILES:
         with open(fp, 'r') as f:
             for line in f:
                 line = line.strip()
@@ -32,4 +35,4 @@ with open(output, 'w') as out:
 print(f"Total lines read:   {total}")
 print(f"Duplicates removed: {dupes}")
 print(f"Unique puzzles:     {len(seen)}")
-print(f"Written to:         {output}")
+print(f"Written to:         {OUTPUT}")

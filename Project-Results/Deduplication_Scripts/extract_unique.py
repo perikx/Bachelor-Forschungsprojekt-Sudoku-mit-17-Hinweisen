@@ -1,14 +1,13 @@
 """
 extract_unique.py
-Extracts the exactly 49,158 unique 17-clue puzzles found by the user,
-removing the 15 symmetry duplicates.
+Extracts the 49,158 unique 17-clue puzzles, removing the 15 symmetry duplicates.
 """
 
 import sys
 
 def main():
-    raw_file = "user_puzzles_merged.txt"
-    minlex_file = "user_puzzles_minlex_v2.txt"
+    raw_file = "our_puzzles_merged.txt"
+    minlex_file = "our_puzzles_minlex_v2.txt"
     
     unique_raw_output = "Unique_17_Clue_Puzzles_Found_Raw.txt"
     unique_minlex_output = "Unique_17_Clue_Puzzles_Found_MinLex.txt"
