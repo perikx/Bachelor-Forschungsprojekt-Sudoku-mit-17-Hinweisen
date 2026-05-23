@@ -45,7 +45,7 @@ Of the 49,207 raw puzzle lines, **34 were exact-string duplicates** (the same pu
 
 ```
 Project-Results/
-├── README.md                          ← This file
+├── README.md                          
 ├── Raw_Search_Output/                 ← Server output, exactly as produced during the search
 │   ├── Run_1_Nekton_23k/              ← Run 1: 23,153 grids on server "nekton" → 24,610 puzzles
 │   │   ├── 17_Candidates_1.bin        (input grids, nibble-packed binary)
