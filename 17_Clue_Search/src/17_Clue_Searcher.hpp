@@ -17,6 +17,11 @@
 #include <set>
 #include <chrono>
 #include <atomic>
+#include <sstream>
+#include <random>
+#include <map>
+#include <iomanip>
+#include <climits>
 
 
 //Wrapper für die verschiedenen Variablen die der MHS braucht
@@ -50,6 +55,7 @@ public:
     Searcher();
     void init();
     void search();
+    void sample();
 
 private:
     // DS

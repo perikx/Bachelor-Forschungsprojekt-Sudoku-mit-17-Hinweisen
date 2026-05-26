@@ -98,7 +98,7 @@ void Searcher::search()
 
     std::cout << "Loading Grids into memory" << std::endl;
 
-    std::string filename = "17_Candidates.bin";
+    std::string filename = "Example_Grids.bin";// Namen Ändern
     std::ifstream file(filename, std::ios::binary);
     if (!file.is_open())
         std::cerr << "Cannot open file";
@@ -151,13 +151,225 @@ void Searcher::search()
     std::cout << "Total found: " << total_found <<"/49158"<< std::endl;
 }
 
-void Searcher::extractBand(const Grid &g, int bandIdx, Band &out) const
-{
-    if (bandIdx < 0 || bandIdx > 2)
-        return;
-    std::memcpy(out.data(), g.data() + BAND_OFFSETS[bandIdx], 27);
-};
 
+// --- SAMPLE: Count UAS of size 4 on a random subset to estimate full-search cost ---
+
+//   temp[i]  = (g[2*i] << 4) | (g[2*i+1] & 0x0F)   for i = 0..39
+//   temp[40] = (g[80] << 4)                           last cell, high nibble only
+using PackedGrid = std::array<uint8_t, 41>;
+
+// Read one 41-byte packed record without unpacking (matches readPacked() byte layout)
+static bool readPackedRaw(std::ifstream& in, PackedGrid& p)
+{
+    return static_cast<bool>(in.read(reinterpret_cast<char*>(p.data()), 41));
+}
+
+// Unpack a PackedGrid into a Grid — inverse of writePacked()
+static Grid unpackGrid(const PackedGrid& p)
+{
+    Grid g;
+    for (int i = 0; i < 40; ++i) {
+        g[2 * i]     = (p[i] >> 4) & 0x0F;
+        g[2 * i + 1] =  p[i]       & 0x0F;
+    }
+    g[80] = (p[40] >> 4) & 0x0F;
+    return g;
+}
+
+void Searcher::sample()
+{
+    constexpr size_t    SAMPLE_SIZE = 1'000'000;
+    constexpr long long TOTAL_ED   = 5'472'730'538LL;
+    constexpr int       GRID_BYTES = 41;
+
+    std::cout << "=== UAS-4 Random Sampling ===" << std::endl;
+    std::cout << "Threads: " << omp_get_max_threads() << std::endl;
+
+    // 1. Pre-scan file sizes to get exact grid count so we can reserve precisely
+    size_t total_N = 0;
+    std::vector<size_t> file_grid_counts(416, 0);
+    for (int i = 0; i < 416; ++i) {
+        std::string fn = "solutions_band_" + std::to_string(i) + ".bin";
+        std::ifstream f(fn, std::ios::binary | std::ios::ate);
+        if (!f.is_open()) continue;
+        file_grid_counts[i] = static_cast<size_t>(f.tellg()) / GRID_BYTES;
+        total_N += file_grid_counts[i];
+    }
+    std::cout << "Total grids: " << total_N
+              << "  (" << std::fixed << std::setprecision(1)
+              << static_cast<double>(total_N) * GRID_BYTES / 1e9 << " GB packed)" << std::endl;
+
+    if (total_N == 0) { std::cerr << "No grids found." << std::endl; return; }
+
+    // 2. Load all grids in packed 41-byte format (5.4B x 41 B = ~224 GB, fits in 300 GB RAM)
+    std::cout << "Loading all grids into RAM..." << std::endl;
+    std::vector<PackedGrid> all_grids;
+    all_grids.reserve(total_N);
+
+    for (int i = 0; i < 416; ++i) {
+        if (file_grid_counts[i] == 0) continue;
+        std::string fn = "solutions_band_" + std::to_string(i) + ".bin";
+        std::ifstream file(fn, std::ios::binary);
+        if (!file.is_open()) continue;
+        PackedGrid p;
+        while (readPackedRaw(file, p))
+            all_grids.push_back(p);
+    }
+    const size_t N = all_grids.size();
+    std::cout << "Loaded " << N << " grids." << std::endl;
+
+    // 3. Reservoir sampling (Algorithm R) — track global indices
+    const size_t actual_sample = std::min(SAMPLE_SIZE, N);
+
+    std::vector<size_t> sampled_indices(actual_sample);
+    std::iota(sampled_indices.begin(), sampled_indices.end(), 0);
+
+    std::mt19937_64 rng(std::random_device{}());
+    for (size_t i = actual_sample; i < N; ++i) {
+        std::uniform_int_distribution<size_t> dist(0, i);
+        size_t j = dist(rng);
+        if (j < actual_sample)
+            sampled_indices[j] = i;
+    }
+
+    // 4. Write sampled_grids.bin and sampled_indices.txt before freeing all_grids
+    std::cout << "Writing sample to disk..." << std::endl;
+
+    // Cumulative file offsets: maps global_index -> (file_id, local_index)
+    std::vector<size_t> file_offset(417, 0);
+    for (int i = 0; i < 416; ++i)
+        file_offset[i + 1] = file_offset[i] + file_grid_counts[i];
+
+    {
+        std::ofstream grids_out("sampled_grids.bin", std::ios::binary);
+        std::ofstream idx_out("sampled_indices.txt");
+        idx_out << "# slot\tglobal_index\tfile_id\tlocal_index\n";
+
+        for (size_t slot = 0; slot < actual_sample; ++slot) {
+            size_t gidx = sampled_indices[slot];
+
+            grids_out.write(reinterpret_cast<const char*>(all_grids[gidx].data()), GRID_BYTES);
+
+            int file_id = static_cast<int>(
+                std::upper_bound(file_offset.begin(), file_offset.end(), gidx) -
+                file_offset.begin()) - 1;
+            size_t local_idx = gidx - file_offset[file_id];
+
+            idx_out << slot << '\t' << gidx << '\t' << file_id << '\t' << local_idx << '\n';
+        }
+        std::cout << "sampled_grids.bin  (" << actual_sample << " grids, "
+                  << actual_sample * GRID_BYTES / 1'000'000 << " MB)" << std::endl;
+        std::cout << "sampled_indices.txt written." << std::endl;
+    }
+
+    // 5. Unpack only the 1M sampled grids, then release the large buffer
+    std::vector<Grid> sampled(actual_sample);
+    for (size_t k = 0; k < actual_sample; ++k)
+        sampled[k] = unpackGrid(all_grids[sampled_indices[k]]);
+
+    all_grids.clear();
+    all_grids.shrink_to_fit();
+    sampled_indices.clear();
+    sampled_indices.shrink_to_fit();
+
+    std::cout << "Unpacked " << actual_sample << " sampled grids. Starting UAS-4 count..."
+              << std::endl;
+
+    // 6. Parallel UAS-4 counting
+    std::vector<int> uas4_counts(actual_sample, 0);
+    std::atomic<size_t> completed{0};
+    auto wall_start = std::chrono::high_resolution_clock::now();
+
+#pragma omp parallel for schedule(dynamic, 64)
+    for (size_t k = 0; k < actual_sample; ++k)
+    {
+        std::vector<UnavoidableSet> uas;
+        get_Unavoidables(sampled[k], uas);
+
+        int cnt = 0;
+        for (const auto& u : uas)
+            if (u.size() == 4) ++cnt;
+        uas4_counts[k] = cnt;
+
+        size_t cur = ++completed;
+        if (cur % 50000 == 0) {
+            #pragma omp critical(logging)
+            {
+                auto now = std::chrono::high_resolution_clock::now();
+                double elapsed = std::chrono::duration<double>(now - wall_start).count();
+                std::cout << "[Sample] " << cur << "/" << actual_sample
+                          << " | Elapsed: " << std::fixed << std::setprecision(1)
+                          << elapsed << "s" << std::endl;
+            }
+        }
+    }
+
+    auto wall_end = std::chrono::high_resolution_clock::now();
+    double total_wall_s = std::chrono::duration<double>(wall_end - wall_start).count();
+
+    // 7. Statistics
+    long long sum = 0;
+    int mn = INT_MAX, mx = INT_MIN;
+    std::map<int, size_t> histogram;
+    for (int v : uas4_counts) {
+        sum += v;
+        mn = std::min(mn, v);
+        mx = std::max(mx, v);
+        histogram[v]++;
+    }
+    double mean = static_cast<double>(sum) / static_cast<double>(actual_sample);
+
+    int nthreads      = omp_get_max_threads();
+    double s_per_grid = (total_wall_s * nthreads) / static_cast<double>(actual_sample);
+
+    std::cout << "\n=== RESULTS ===" << std::endl;
+    std::cout << "Grids sampled:       " << actual_sample << std::endl;
+    std::cout << "Wall time (UAS-4):   " << std::fixed << std::setprecision(2)
+              << total_wall_s << "s  (" << nthreads << " threads)" << std::endl;
+    std::cout << "CPU time / grid:     " << std::scientific << std::setprecision(4)
+              << s_per_grid << "s" << std::endl;
+    std::cout << "UAS-4 mean:          " << std::fixed << std::setprecision(3) << mean << std::endl;
+    std::cout << "UAS-4 min:           " << mn << std::endl;
+    std::cout << "UAS-4 max:           " << mx << std::endl;
+
+    std::cout << "\nDistribution (UAS-4 count -> # grids):" << std::endl;
+    for (const auto& [val, freq] : histogram)
+        std::cout << "  " << val << " -> " << freq << std::endl;
+
+    // 8. 17-Clue full-search projection based on historical Nekton data
+    // known_cpu_times[k] = mean per-grid wall-clock seconds (single thread) for grids
+    // with exactly k UAS of size 4, derived from the 13,890-grid Nekton run.
+    const std::map<int, double> known_cpu_times = {
+        { 0, 15724.44}, { 1, 23565.40}, { 2, 15161.87}, { 3, 11190.55}, { 4, 7969.89},
+        { 5,  5648.94}, { 6,  4027.22}, { 7,  2766.41}, { 8,  1888.51}, { 9, 1346.49},
+        {10,   933.33}, {11,   653.66}, {12,   479.87}, {13,   358.86}, {14,  258.00},
+        {15,   191.03}, {16,   126.61}, {17,    86.34}, {18,   131.38}
+    };
+    constexpr double DEFAULT_CPU_S = 100.0; // fallback for unseen UAS-4 classes
+
+    double total_projected_cpu_s = 0.0;
+    for (const auto& [val, freq] : histogram) {
+        double pct                   = static_cast<double>(freq) / static_cast<double>(actual_sample);
+        double estimated_grids       = pct * static_cast<double>(TOTAL_ED);
+        auto   it                    = known_cpu_times.find(val);
+        double time_per_grid         = (it != known_cpu_times.end()) ? it->second : DEFAULT_CPU_S;
+        total_projected_cpu_s       += estimated_grids * time_per_grid;
+    }
+
+    double real_proj_h = (total_projected_cpu_s / nthreads) / 3600.0;
+    double real_proj_d = real_proj_h / 24.0;
+    double real_proj_y = real_proj_d / 365.25;
+
+    std::cout << "\n=== 17-CLUE FULL-SEARCH ESTIMATE ===" << std::endl;
+    std::cout << "Total ED grids:      " << TOTAL_ED << std::endl;
+    std::cout << "Projected CPU-years: " << std::fixed << std::setprecision(2)
+              << total_projected_cpu_s / (3600.0 * 24.0 * 365.25) << " CPU-years" << std::endl;
+    std::cout << "Projected calendar:  " << std::setprecision(1)
+              << real_proj_h << "h  (" << real_proj_d << " days / "
+              << real_proj_y << " years)" << std::endl;
+    std::cout << "Basis: " << nthreads << " threads @ Nekton speed, "
+              << "historical per-class times from 13,890-grid run." << std::endl;
+}
 void Searcher::extractStack(const Grid &g, int stackIdx, Band &out) const
 {
     int col_start = stackIdx * 3;
