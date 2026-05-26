@@ -130,17 +130,17 @@ Of the 416 canonical bands, **401 produce at least one ED grid** and 15 produce 
 
 ## Band-Clue Pruning Effectiveness
 
-A fast **band-clues pruning** pass was tested on **all 5,472,730,538 ED grids**. For each grid, the minimum clues needed per band are summed; if the total exceeds 17, the grid is immediately discarded.
+A fast **band/stack-clues pruning** pass was tested on **all 5,472,730,538 ED grids**. For each grid, the minimum clues needed for all three bands are summed, and the minimum clues needed for all three stacks are summed. If **either** sum exceeds 17 (e.g., `Clues(Band1) + Clues(Band2) + Clues(Band3) > 17` or the same for stacks), the grid is immediately discarded.
 
 | | Count |
 |---|---|
 | Grids evaluated | 5,472,730,538 |
-| Pruned (sum of minClues > 17) | 47,169 |
+| Pruned (band or stack minClues > 17) | 47,169 |
 | **Remaining after pruning** | **5,472,683,369** |
 | **Pruning rate** | **0.00086%** |
 | Time elapsed | 699.6 s |
 
-The band-clues pruning turned out to be **far less effective than expected** — only ~47,000 grids out of 5.47 billion were eliminated. This is because most bands have low minClues values (2–3), so even the sum across 3 bands rarely exceeds 17. The pruning is essentially free (O(1) per grid via hash-table lookups, completing in ~12 minutes for all grids), but it removes a negligible fraction. More aggressive pruning strategies — such as also considering stack clue requirements or combining band-clue bounds with UAS-4 counts — would be needed to meaningfully reduce the search space.
+The pruning strategy turned out to be **far less effective than expected** — only ~47,000 grids out of 5.47 billion were eliminated. This is because most bands and stacks have low minClues values (2–3), so even the sum across 3 bands or 3 stacks rarely exceeds 17. While the pruning is essentially free (O(1) per grid via hash-table lookups), it removes a negligible fraction. More advanced pruning strategies would be needed to meaningfully reduce the search space.
 
 ---
 
