@@ -1,0 +1,84 @@
+[Init] Generating 416 MinLex Bands...
+1. Generating Raw Bands (~2.6M)...
+2. Calculating Canonicals (Parallel)...
+3. Building Lookup Maps...
+Done. 416 unique canonicals found.
+Raw Lookup Map size: 2612736
+=== 17-Clue Searcher ===
+=== UAS-4 Random Sampling ===
+Threads: 24
+Total grids: 5472730538  (224.4 GB packed)
+Loading all grids into RAM...
+Loaded 5472730538 grids.
+Writing sample to disk...
+sampled_grids.bin  (1000000 grids, 41 MB)
+sampled_indices.txt written.
+Unpacked 1000000 sampled grids. Starting UAS-4 count...
+[Sample] 50000/1000000 | Elapsed: 189.7s
+[Sample] 100000/1000000 | Elapsed: 378.9s
+[Sample] 150000/1000000 | Elapsed: 568.1s
+[Sample] 200000/1000000 | Elapsed: 757.2s
+[Sample] 250000/1000000 | Elapsed: 946.4s
+[Sample] 300000/1000000 | Elapsed: 1135.6s
+[Sample] 350000/1000000 | Elapsed: 1324.7s
+[Sample] 400000/1000000 | Elapsed: 1513.9s
+[Sample] 450000/1000000 | Elapsed: 1703.0s
+[Sample] 500000/1000000 | Elapsed: 1892.2s
+[Sample] 550000/1000000 | Elapsed: 2081.3s
+[Sample] 600000/1000000 | Elapsed: 2270.3s
+[Sample] 650000/1000000 | Elapsed: 2459.3s
+[Sample] 700000/1000000 | Elapsed: 2648.4s
+[Sample] 750000/1000000 | Elapsed: 2837.4s
+[Sample] 800000/1000000 | Elapsed: 3026.4s
+[Sample] 850000/1000000 | Elapsed: 3215.5s
+[Sample] 900000/1000000 | Elapsed: 3404.6s
+[Sample] 950000/1000000 | Elapsed: 3593.6s
+[Sample] 1000000/1000000 | Elapsed: 3784.4s
+
+=== RESULTS ===
+Grids sampled:       1000000
+Wall time (UAS-4):   3784.44s  (24 threads)
+CPU time / grid:     9.0827e-02s
+UAS-4 mean:          11.574
+UAS-4 min:           0
+UAS-4 max:           30
+
+Distribution (UAS-4 count -> # grids):
+  0 -> 69
+  1 -> 321
+  2 -> 1259
+  3 -> 3877
+  4 -> 9467
+  5 -> 19584
+  6 -> 34158
+  7 -> 53222
+  8 -> 73340
+  9 -> 92532
+  10 -> 105887
+  11 -> 112034
+  12 -> 109349
+  13 -> 99036
+  14 -> 83757
+  15 -> 66704
+  16 -> 49628
+  17 -> 34265
+  18 -> 22548
+  19 -> 13459
+  20 -> 7699
+  21 -> 4213
+  22 -> 1992
+  23 -> 943
+  24 -> 385
+  25 -> 158
+  26 -> 78
+  27 -> 28
+  28 -> 3
+  29 -> 4
+  30 -> 1
+
+=== 17-CLUE FULL-SEARCH ESTIMATE ===
+Total ED grids:      5472730538
+Projected CPU-years: 193298.07 CPU-years
+Projected calendar:  70602119.9h  (2941755.0 days / 8054.1 years)
+Basis: 24 threads @ Nekton speed, historical per-class times from 13,890-grid run.
+Total time elapsed: 4916.8s

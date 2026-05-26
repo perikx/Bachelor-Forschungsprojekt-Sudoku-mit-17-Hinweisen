@@ -41,6 +41,148 @@ Of the 49,207 raw puzzle lines, **34 were exact-string duplicates** (the same pu
 
 ---
 
+## Search Runtime & Performance
+
+Our search algorithm follows **McGuire et al.'s approach** for proving the non-existence of 16-clue Sudoku puzzles, adapted here to enumerate all 17-clue puzzles. The method works by: (1) generating all essentially different (ED) solution grids, (2) computing unavoidable sets (UAS) for each grid, and (3) searching for minimum hitting sets of size 17 that yield a valid unique-solution puzzle. This is **not** a brute-force enumeration of all possible 17-clue subsets — it leverages UAS structure to prune the search space.
+
+However, our current implementation is **not yet efficient enough** to search all 5.47 billion ED grids in reasonable time. Algorithmic improvements and low-level performance optimizations are needed to bring the per-grid cost down significantly.
+
+| Metric | Value |
+|---|---|
+| Total wall time | **2,358.6 h** (~98.3 days) |
+| Total CPU time (24 threads) | **~56,600 CPU-h** (~6.5 CPU-years) |
+| Grids searched | 46,305 of 5,472,730,538 ED grids |
+| Average wall time per grid | ~183 s |
+| Avg. puzzles found per grid | 1.063 |
+
+| Run | Wall Time | Avg. per Grid |
+|---|---|---|
+| Run 1 — Nekton | 1,096.9 h (45.7 days) | 170.6 s |
+| Run 2 — Alghero | 604.3 h (25.2 days) | 234.9 s |
+| Run 2 — Nekton | 657.4 h (27.4 days) | 170.4 s |
+
+**Hardware:** Intel Xeon E5-2630 v2 @ 2.60 GHz, 2×6 cores / 24 threads, 30 MB L3 cache (nekton).
+
+---
+
+## UAS-4 Sampling & Computational Estimate
+
+Two independent random samples of **1,000,000 grids** each (out of 5.47 billion ED grids) were drawn and their UAS-4 count (number of unavoidable sets of size 4) was computed.
+
+| Metric | Sample 1 | Sample 2 |
+|---|---|---|
+| UAS-4 mean | 11.574 | 11.582 |
+| UAS-4 min / max | 0 / 30 | 0 / 29 |
+| Grids with UAS-4 = 0 | 69 (0.0069%) | 59 (0.0059%) |
+| Wall time (24 threads) | 3,784 s | 3,817 s |
+| CPU time per grid | 0.091 s | 0.092 s |
+
+The UAS-4 distribution is approximately **normal** (bell-shaped), peaking at UAS-4 = 11 with ~11.2% of grids. Both samples are highly consistent, confirming the estimate is stable.
+
+**Projected full-search time** (based on per-UAS-class historical runtimes): **~193,000 CPU-years** on Nekton hardware. This confirms the current algorithm is far too slow for a complete search and must be improved both algorithmically and in implementation before tackling all 5.47 billion grids.
+
+**Grids with zero UAS-4:** Only ~0.006% of all grids have no small unavoidable sets at all. Projected globally, this translates to ~350,000 grids — a tiny fraction, but these are the hardest to prune and the most expensive to search.
+
+---
+
+## Band & Stack Structural Analysis
+
+A C++ analysis tool (`analyze_band_stack.cpp`) was built to determine which of the 416 canonical MinLex bands compose the 49,158 known 17-clue solution grids, both as row-bands and as column-stacks. Results are in `data/17_Clue_Band_Stack_Analysis.txt`.
+
+### Most Prevalent Bands
+
+| Rank | Band ID | minClues | As Top Band | Total (all positions) | Global % | Overrepresentation |
+|---|---|---|---|---|---|---|
+| 1 | **19** | 3 | 5.20% | 2.07% | 1.62% | **3.2×** |
+| 2 | **5** | 4 | 4.65% | 1.59% | 1.76% | 2.6× |
+| 3 | **21** | 3 | 4.44% | 1.86% | 1.56% | 2.8× |
+| 4 | **23** | 3 | 4.25% | 1.82% | 1.56% | 2.7× |
+| 5 | **10** | 3 | 3.49% | 1.23% | 0.85% | **4.1×** |
+
+Band 19 is the single most represented band overall; Band 10 has the highest overrepresentation ratio among the top bands.
+
+### Coupling with Minimum Clue Requirements (minClues)
+
+Each of the 416 canonical bands has a **minimum number of clues** it requires to be uniquely identified (computed via MHS on the band's unavoidable sets). This ranges from 2 to 6.
+
+| minClues | Bands | Share in 17-Clue | Share Globally | Enrichment |
+|---|---|---|---|---|
+| **2** | 23 | **8.59%** | 1.97% | **4.37×** |
+| **3** | 210 | **60.94%** | 42.38% | **1.44×** |
+| 4 | 139 | 27.97% | 45.39% | 0.62× |
+| 5 | 38 | 2.47% | 10.23% | 0.24× |
+| 6 | 6 | 0.03% | 0.04% | 0.84× |
+
+**Key insight:** Bands requiring only 2–3 clues make up **69.5%** of all bands in 17-clue puzzles but only **44.3%** globally — a strong enrichment. Bands requiring 5+ clues are severely depleted (<3% vs 10.3%). The clue budget constraint (17 clues across 3 bands × 2 orientations) is a primary structural driver of which grids can harbour 17-clue puzzles.
+
+### Most Common Combinations
+
+- **3-band set:** `{13, 21, 167}` appears in 29 grids — the most frequent unordered band triple.
+- **3-stack set:** `{350, 377, 380}` appears in 29 grids.
+- **6-element (B+S):** `(13,167,21 | 380,377,175)` appears in 29 grids — the most frequent full grid signature.
+- **Pairwise co-occurrence:** Band 19 + Stack 23 co-occur in 136 grids (~0.28%), the most frequent band–stack pair.
+
+### Band Distribution in Global Grid Space
+
+Of the 416 canonical bands, **401 produce at least one ED grid** and 15 produce zero. The distribution is highly skewed — the top 10 bands cover ~15% of all 5.47 billion grids, while the top 50 cover ~54%.
+
+---
+
+## Band-Clue Pruning Effectiveness
+
+A fast **band-clues pruning** pass was tested on **all 5,472,730,538 ED grids**. For each grid, the minimum clues needed per band are summed; if the total exceeds 17, the grid is immediately discarded.
+
+| | Count |
+|---|---|
+| Grids evaluated | 5,472,730,538 |
+| Pruned (sum of minClues > 17) | 47,169 |
+| **Remaining after pruning** | **5,472,683,369** |
+| **Pruning rate** | **0.00086%** |
+| Time elapsed | 699.6 s |
+
+The band-clues pruning turned out to be **far less effective than expected** — only ~47,000 grids out of 5.47 billion were eliminated. This is because most bands have low minClues values (2–3), so even the sum across 3 bands rarely exceeds 17. The pruning is essentially free (O(1) per grid via hash-table lookups, completing in ~12 minutes for all grids), but it removes a negligible fraction. More aggressive pruning strategies — such as also considering stack clue requirements or combining band-clue bounds with UAS-4 counts — would be needed to meaningfully reduce the search space.
+
+---
+
+## Where to Look for More 17-Clue Puzzles
+
+Based on the structural data extracted from all 49,158 known 17-clue puzzles, future searches could be **prioritized** by focusing on grids with the following characteristics:
+
+### 1. Favour Low-minClues Bands
+
+Grids whose bands all require very few clues are vastly more likely to contain 17-clue puzzles. Bands with minClues = 2 are enriched **4.37×** and minClues = 3 are enriched **1.44×** in the known puzzle set. Conversely, grids containing bands with minClues ≥ 5 are almost never found among 17-clue puzzles (<3% of all band occurrences). A grid where the sum of minClues across its 3 bands is ≤ 9 (leaving ≥ 8 clues for the remaining structure) is a strong candidate.
+
+### 2. Prioritize Overrepresented Bands
+
+The top bands by overrepresentation ratio in 17-clue puzzles are:
+
+| Band ID | minClues | Overrepresentation (Top Band) |
+|---|---|---|
+| 16 | 3 | 4.23× |
+| 10 | 3 | 4.08× |
+| 8 | 4 | 3.93× |
+| 28 | 2 | 3.71× |
+| 14 | 4 | 3.58× |
+| 12 | 4 | 3.42× |
+| 30 | 3 | 3.31× |
+| 19 | 3 | 3.21× |
+
+Grids built from these bands are disproportionately likely to harbour 17-clue puzzles. Searching grids with Band 10, 16, or 28 as the top band first would yield the highest per-grid hit rate.
+
+### 3. Target Low UAS-4 Grids
+
+Grids with **few unavoidable sets of size 4** (UAS-4 = 0–3) are the rarest (~0.5% of all grids) but are the most promising for 17-clue puzzles, as having fewer small unavoidable sets means less constraint overlap — making it easier for a sparse 17-clue set to hit all unavoidable sets. Only ~350,000 grids globally are estimated to have UAS-4 = 0.
+
+### 4. Look at Rare High-ID Bands
+
+Several rare bands (IDs > 350) that are nearly absent from the global grid distribution appear **massively** overrepresented in 17-clue puzzles. For example, Band 400 has only 1 grid globally but appears 247 times as a band in 17-clue puzzle solutions. These rare bands with extreme enrichment ratios may point to structurally special grid families worth investigating.
+
+### 5. Explore Known Combination Hotspots
+
+The most common band triples (`{13, 21, 167}` — 29 grids, `{9, 22, 116}` — 21 grids) and pairwise co-occurrences (Band 19 + Stack 23 — 136 grids) reveal structural "families" of 17-clue puzzles. Grids sharing these band signatures but not yet searched should be prioritized.
+
+---
+
 ## Folder Structure
 
 ```
@@ -76,7 +218,7 @@ Project-Results/
 │   ├── our_puzzles_minlex_v2.txt      (revised MinLex forms)
 │   └── known_puzzles_our_minlex.txt   (the 49,158 known puzzles re-canonicalized with our tool)
 │
-├── Deduplication_Scripts/             ← Python scripts used for analysis and deduplication
+├── Scripts/                           ← Scripts used for analysis, deduplication, and parsing
 │   ├── find_duplicates.py             (finds exact-string duplicate puzzles across output files)
 │   ├── cross_check_grids.py           (cross-validates solution files vs. Grids_time logs)
 │   ├── check_bin_duplicates.py        (checks .bin input files for duplicate grids)
@@ -89,12 +231,24 @@ Project-Results/
 │   ├── investigate_discrepancy.py     (deep-dives into specific discrepancy cases)
 │   ├── convert_to_Grids.py            (converts puzzle format for grid comparison)
 │   ├── check_relabeling.py            (checks equivalence under digit relabeling)
-│   └── debug_minlex.py                (debugging tool for MinLex canonicalization)
+│   ├── debug_minlex.py                (debugging tool for MinLex canonicalization)
+│   ├── analyze_band_stack.cpp         (C++ tool for band/stack structural analysis)
+│   └── analyze_band_stack_dist.py     (Python prototype of band/stack analysis)
 │
 ├── Analysis_Results/                  ← Output produced by the analysis scripts
-│   └── comparison_results.txt         (final MinLex comparison: 49,158 match, 0 surplus)
+│   ├── comparison_results.txt         (final MinLex comparison: 49,158 match, 0 surplus)
+│   └── 17_Clue_Band_Stack_Analysis.txt (full band/stack distribution with minClues coupling)
 │
-└── data/                              ← Auxiliary data used by the search algorithm
-    ├── Band_dist.txt                  (band distribution statistics)
-    └── pruning_data.txt               (pruning data for the Band-Clues approach)
+└── data/                              ← Auxiliary data used for searches and sampling
+    ├── Band_dist.txt                  (distribution of 5.47B ED grids across 416 canonical bands)
+    ├── Specs.txt                      (server hardware specifications)
+    ├── pruning_data.txt               (band-clues pruning effectiveness)
+    ├── sampling/                      ← UAS-4 sampling run 1 (1M grids)
+    │   ├── sample_results.txt
+    │   ├── sampled_grids.bin
+    │   └── sampled_indices.txt
+    └── sampling_2/                    ← UAS-4 sampling run 2 (1M grids)
+        ├── sample_results.txt
+        ├── sampled_grids.bin
+        └── sampled_indices.txt
 ```
