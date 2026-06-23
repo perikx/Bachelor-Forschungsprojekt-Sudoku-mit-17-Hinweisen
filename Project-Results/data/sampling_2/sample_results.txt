@@ -1,0 +1,77 @@
+=== 17-Clue Searcher ===
+=== UAS-4 Random Sampling ===
+Threads: 24
+Total grids: 5472730538  (224.4 GB packed)
+Loading all grids into RAM...
+Loaded 5472730538 grids.
+Writing sample to disk...
+sampled_grids.bin  (1000000 grids, 41 MB)
+sampled_indices.txt written.
+Unpacked 1000000 sampled grids. Starting UAS-4 count...
+[Sample] 50000/1000000 | Elapsed: 190.9s
+[Sample] 100000/1000000 | Elapsed: 381.7s
+[Sample] 150000/1000000 | Elapsed: 572.5s
+[Sample] 200000/1000000 | Elapsed: 763.4s
+[Sample] 250000/1000000 | Elapsed: 954.1s
+[Sample] 300000/1000000 | Elapsed: 1144.9s
+[Sample] 350000/1000000 | Elapsed: 1335.7s
+[Sample] 400000/1000000 | Elapsed: 1526.4s
+[Sample] 450000/1000000 | Elapsed: 1717.1s
+[Sample] 500000/1000000 | Elapsed: 1907.8s
+[Sample] 550000/1000000 | Elapsed: 2098.6s
+[Sample] 600000/1000000 | Elapsed: 2289.3s
+[Sample] 650000/1000000 | Elapsed: 2480.0s
+[Sample] 700000/1000000 | Elapsed: 2670.7s
+[Sample] 750000/1000000 | Elapsed: 2861.4s
+[Sample] 800000/1000000 | Elapsed: 3052.2s
+[Sample] 850000/1000000 | Elapsed: 3242.9s
+[Sample] 900000/1000000 | Elapsed: 3433.6s
+[Sample] 950000/1000000 | Elapsed: 3624.4s
+[Sample] 1000000/1000000 | Elapsed: 3816.8s
+
+=== RESULTS ===
+Grids sampled:       1000000
+Wall time (UAS-4):   3816.77s  (24 threads)
+CPU time / grid:     9.1602e-02s
+UAS-4 mean:          11.582
+UAS-4 min:           0
+UAS-4 max:           29
+
+Distribution (UAS-4 count -> # grids):
+  0 -> 59
+  1 -> 330
+  2 -> 1238
+  3 -> 3870
+  4 -> 9509
+  5 -> 19346
+  6 -> 34271
+  7 -> 52880
+  8 -> 73497
+  9 -> 92203
+  10 -> 105551
+  11 -> 111883
+  12 -> 109478
+  13 -> 98881
+  14 -> 83950
+  15 -> 66965
+  16 -> 49832
+  17 -> 34771
+  18 -> 22333
+  19 -> 13655
+  20 -> 7762
+  21 -> 4086
+  22 -> 2156
+  23 -> 877
+  24 -> 378
+  25 -> 157
+  26 -> 54
+  27 -> 18
+  28 -> 8
+  29 -> 2
+
+=== 17-CLUE FULL-SEARCH ESTIMATE ===
+Total ED grids:      5472730538
+Projected CPU-years: 192910.43 CPU-years
+Projected calendar:  70460536.0h  (2935855.7 days / 8037.9 years)
+Basis: 24 threads @ Nekton speed, historical per-class times from 13,890-grid run.
+Total time elapsed: 4514.4s
