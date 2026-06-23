@@ -1,0 +1,76 @@
+# Difficulty Rater
+
+Regelbasierter Schwierigkeitsbewerter für Sudoku-Rätsel, als Erweiterung des
+17-Hinweis-Sudoku-Projekts. Er ordnet die gefundenen 17-Clue-Rätsel zusätzlich
+nach den benötigten Lösungstechniken ein und orientiert sich dabei an der
+Technikhierarchie von Sudoku Explainer (SE) v1.2.1 — implementiert ist das
+Präfix der Hierarchie bis SER 4.0 (Full House bis Hidden Triple). Ziel ist
+keine vollständige Nachbildung von SE, sondern eine praktische Klassifikation
+der bekannten Rätsel bis zu einem definierten Technikniveau.
+
+Pro Rätsel werden drei Maße berechnet:
+
+- **SER** — Wert der schwierigsten benötigten Technik (1.0–4.0). Rätsel, die
+  über das implementierte Präfix hinausgehen, werden in einem Sammelwert
+  zusammengefasst (im Plot bei 5.0), das ist kein echter SE-Wert.
+- **Abhängigkeit** (nach Pelánek) — `1 / mittlere Anzahl gleichzeitig lösbarer
+  Zellen pro Schritt`.
+- **Engpass-Anzahl** — Anzahl der Schritte mit genau einer lösbaren Zelle.
+
+## Aufbau
+
+```
+Difficulty_Rater/
+  src/            C++20-Quellcode (DifficultyRater.{hpp,cpp}, main.cpp, CMakeLists.txt)
+  visualize.py    Auswertung und Plots (matplotlib, pandas)
+  results.csv     Ergebnis über alle 49.158 Rätsel
+  plots/          erzeugte Grafiken
+```
+
+Die Eingabedaten (`17_Clue_Puzzles.txt`) werden nicht dupliziert, sie liegen
+bereits unter [`17_Clue_Search/data/`](../17_Clue_Search/data/).
+
+## Bauen
+
+```bash
+cd src
+g++ -std=c++20 -O3 -o difficulty_rater main.cpp DifficultyRater.cpp
+```
+
+oder per CMake:
+
+```bash
+cmake -S src -B src/build -DCMAKE_BUILD_TYPE=Release
+cmake --build src/build
+```
+
+## Ausführen
+
+Eingabe ist die Rätseldatei (ein 81-Zeichen-String pro Zeile, `0`/`.` = leer):
+
+```bash
+cd src
+./difficulty_rater ../../17_Clue_Search/data/17_Clue_Puzzles.txt ../results.csv
+```
+
+Ohne Argumente werden genau diese beiden Pfade als Standard verwendet.
+
+## Visualisieren
+
+```bash
+python visualize.py results.csv -o plots
+```
+
+Benötigt `matplotlib`, `numpy` und `pandas`.
+
+## Ergebnis (Kurzfassung)
+
+Von den 49.158 17-Hinweis-Rätseln werden **41.666 (84,8 %)** mit Techniken bis
+SER 4.0 eingeordnet. **80,6 %** der eingeordneten Rätsel kommen schon mit
+Singles und direkten Techniken (≤ 2.0) aus — eine minimale Hinweiszahl bedeutet
+also nicht automatisch hohe Schwierigkeit. SER und Abhängigkeit korrelieren
+moderat (r = 0,56).
+
+> Hinweis: Die Werte stammen aus dieser eigenen C++-Implementierung des
+> SE-Präfixes bis 4.0 und sind nicht puzzleweise gegen das originale
+> Sudoku Explainer validiert.
