@@ -121,9 +121,12 @@ private:
 
     int  count_solvable_cells(); // for bottleneck detection
 
-    // Check if eliminating digit elim_d from given cells would create
-    // a naked single or hidden single. Does NOT modify state.
-    DirectPlacement find_direct_placement(int elim_d, const int* cells, int n);
+    // Check if eliminating digit elim_d from given cells would create a
+    // hidden single in one of the unit types in `units` (see kUnit*).
+    // Like SE v1.2.1, direct techniques only count if they lead to a hidden
+    // single; naked singles are rated separately (2.3). Does NOT modify state.
+    static constexpr int kUnitRow = 1, kUnitCol = 2, kUnitBox = 4;
+    DirectPlacement find_direct_placement(int elim_d, const int* cells, int n, int units);
 
     // Techniques – return true if they made progress  (SE v1.2.1 order)
     bool apply_full_house();                // 1.0

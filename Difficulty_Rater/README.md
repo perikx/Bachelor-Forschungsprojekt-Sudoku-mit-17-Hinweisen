@@ -66,10 +66,18 @@ Benötigt `matplotlib`, `numpy` und `pandas`.
 ## Ergebnis (Kurzfassung)
 
 Von den 49.158 17-Hinweis-Rätseln werden **41.666 (84,8 %)** mit Techniken bis
-SER 4.0 eingeordnet. **80,6 %** der eingeordneten Rätsel kommen schon mit
-Singles und direkten Techniken (≤ 2.0) aus — eine minimale Hinweiszahl bedeutet
-also nicht automatisch hohe Schwierigkeit. SER und Abhängigkeit korrelieren
-moderat (r = 0,56).
+SER 4.0 eingeordnet. **62,5 %** aller Rätsel (73,7 % der eingeordneten) kommen
+mit Singles und direkten Techniken bis SER 2.0 aus — eine minimale Hinweiszahl
+bedeutet also nicht automatisch hohe Schwierigkeit. Die Engpass-Anzahl steigt
+deutlich mit dem SER (r = 0,59 über die eingeordneten Rätsel), die Abhängigkeit
+nur schwach (r = 0,32). Über alle Rätsel inklusive des Sammelwerts 5.0 ergibt
+sich r = 0,56; dieser Wert wird vom Sammelwert getragen und ist kein echter
+SE-Zusammenhang.
+
+Die Direct-Techniken (Direct Pointing/Claiming/Hidden Pair/Hidden Triple)
+zählen wie in SE v1.2.1 nur, wenn die Elimination einen Hidden Single erzeugt:
+bei Pointing in einem anderen Block entlang der Linie, bei Claiming in einer
+parallelen Linie durch den Block, bei Hidden Sets in derselben Einheit.
 
 > Hinweis: Die Werte stammen aus dieser eigenen C++-Implementierung des
 > SE-Präfixes bis 4.0 und sind nicht puzzleweise gegen das originale

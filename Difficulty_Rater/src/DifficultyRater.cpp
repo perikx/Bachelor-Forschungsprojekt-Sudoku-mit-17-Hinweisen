@@ -78,22 +78,14 @@ int DifficultyRater::count_solvable_cells() {
 
 // ── Direct placement helper ──────────────────────────────────────
 
-DirectPlacement DifficultyRater::find_direct_placement(int elim_d, const int* elim, int ne) {
+DirectPlacement DifficultyRater::find_direct_placement(int elim_d, const int* elim, int ne, int units) {
     uint16_t bit = digit_bit(elim_d);
 
-    // 1. Naked single: cell had exactly 2 candidates including elim_d
-    for (int i = 0; i < ne; ++i) {
-        if (popcount16(candidates_[elim[i]]) == 2 && (candidates_[elim[i]] & bit)) {
-            uint16_t remaining = candidates_[elim[i]] & ~bit;
-            return {elim[i], lowest_digit(remaining)};
-        }
-    }
-
-    // 2. Hidden single: elim_d becomes unique in some unit after removal
+    // Hidden single: elim_d becomes unique in an allowed unit after removal
     uint16_t rows_done = 0, cols_done = 0, boxes_done = 0;
     for (int i = 0; i < ne; ++i) {
         int r = row_of(elim[i]);
-        if (!(rows_done & (1 << r))) {
+        if ((units & kUnitRow) && !(rows_done & (1 << r))) {
             rows_done |= (1 << r);
             int cnt = 0; int last = -1;
             for (int c : row_cells_[r]) {
@@ -106,7 +98,7 @@ DirectPlacement DifficultyRater::find_direct_placement(int elim_d, const int* el
         }
 
         int col = col_of(elim[i]);
-        if (!(cols_done & (1 << col))) {
+        if ((units & kUnitCol) && !(cols_done & (1 << col))) {
             cols_done |= (1 << col);
             int cnt = 0; int last = -1;
             for (int c : col_cells_[col]) {
@@ -119,7 +111,7 @@ DirectPlacement DifficultyRater::find_direct_placement(int elim_d, const int* el
         }
 
         int b = box_of(elim[i]);
-        if (!(boxes_done & (1 << b))) {
+        if ((units & kUnitBox) && !(boxes_done & (1 << b))) {
             boxes_done |= (1 << b);
             int cnt = 0; int last = -1;
             for (int c : box_cells_[b]) {
@@ -280,6 +272,7 @@ bool DifficultyRater::apply_hidden_singles_line() {
 }
 
 // ── 1.7  Direct Pointing ─────────────────────────────────────────
+// Hidden single must appear in another box along the line (as in SE).
 
 bool DifficultyRater::apply_direct_pointing() {
     for (int b = 0; b < 9; ++b) {
@@ -302,7 +295,7 @@ bool DifficultyRater::apply_direct_pointing() {
                     if (box_of(c) != b && grid_[c] == 0 && (candidates_[c] & bit))
                         elim[ne++] = c;
                 if (ne > 0) {
-                    auto dp = find_direct_placement(d, elim, ne);
+                    auto dp = find_direct_placement(d, elim, ne, kUnitBox);
                     if (dp.cell >= 0) {
                         for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
@@ -317,7 +310,7 @@ bool DifficultyRater::apply_direct_pointing() {
                     if (box_of(c) != b && grid_[c] == 0 && (candidates_[c] & bit))
                         elim[ne++] = c;
                 if (ne > 0) {
-                    auto dp = find_direct_placement(d, elim, ne);
+                    auto dp = find_direct_placement(d, elim, ne, kUnitBox);
                     if (dp.cell >= 0) {
                         for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
@@ -331,6 +324,7 @@ bool DifficultyRater::apply_direct_pointing() {
 }
 
 // ── 1.9  Direct Claiming ─────────────────────────────────────────
+// Hidden single must appear in a parallel line through the box (as in SE).
 
 bool DifficultyRater::apply_direct_claiming() {
     for (int u = 0; u < 9; ++u) {
@@ -350,7 +344,7 @@ bool DifficultyRater::apply_direct_claiming() {
                     if (row_of(c) != u && grid_[c] == 0 && (candidates_[c] & bit))
                         elim[ne++] = c;
                 if (ne > 0) {
-                    auto dp = find_direct_placement(d, elim, ne);
+                    auto dp = find_direct_placement(d, elim, ne, kUnitRow);
                     if (dp.cell >= 0) {
                         for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
@@ -375,7 +369,7 @@ bool DifficultyRater::apply_direct_claiming() {
                     if (col_of(c) != u && grid_[c] == 0 && (candidates_[c] & bit))
                         elim[ne++] = c;
                 if (ne > 0) {
-                    auto dp = find_direct_placement(d, elim, ne);
+                    auto dp = find_direct_placement(d, elim, ne, kUnitCol);
                     if (dp.cell >= 0) {
                         for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
@@ -391,7 +385,7 @@ bool DifficultyRater::apply_direct_claiming() {
 // ── 2.0  Direct Hidden Pair ──────────────────────────────────────
 
 bool DifficultyRater::apply_direct_hidden_pairs() {
-    auto check_unit = [&](const std::array<int, 9>& unit) -> bool {
+    auto check_unit = [&](const std::array<int, 9>& unit, int unit_type) -> bool {
         for (int d1 = 1; d1 <= 9; ++d1) {
             uint16_t b1 = digit_bit(d1);
             int cells1[9]; int n1 = 0;
@@ -425,7 +419,7 @@ bool DifficultyRater::apply_direct_hidden_pairs() {
                     if (remove0 & ebit) losing[nl++] = cells1[0];
                     if (remove1 & ebit) losing[nl++] = cells1[1];
 
-                    auto dp = find_direct_placement(e, losing, nl);
+                    auto dp = find_direct_placement(e, losing, nl, unit_type);
                     if (dp.cell >= 0) {
                         candidates_[cells1[0]] &= keep;
                         candidates_[cells1[1]] &= keep;
@@ -439,9 +433,9 @@ bool DifficultyRater::apply_direct_hidden_pairs() {
     };
 
     for (int u = 0; u < 9; ++u) {
-        if (check_unit(row_cells_[u])) return true;
-        if (check_unit(col_cells_[u])) return true;
-        if (check_unit(box_cells_[u])) return true;
+        if (check_unit(row_cells_[u], kUnitRow)) return true;
+        if (check_unit(col_cells_[u], kUnitCol)) return true;
+        if (check_unit(box_cells_[u], kUnitBox)) return true;
     }
     return false;
 }
@@ -462,7 +456,7 @@ bool DifficultyRater::apply_naked_singles() {
 // ── 2.5  Direct Hidden Triple ────────────────────────────────────
 
 bool DifficultyRater::apply_direct_hidden_triples() {
-    auto check_unit = [&](const std::array<int, 9>& unit) -> bool {
+    auto check_unit = [&](const std::array<int, 9>& unit, int unit_type) -> bool {
         for (int d1 = 1; d1 <= 9; ++d1) {
             uint16_t b1 = digit_bit(d1);
             uint16_t mask1 = 0; int n1 = 0;
@@ -526,7 +520,7 @@ bool DifficultyRater::apply_direct_hidden_triples() {
                             if (cell_removes[idx] & ebit)
                                 losing[nl++] = triple_cells[idx];
 
-                        auto dp = find_direct_placement(e, losing, nl);
+                        auto dp = find_direct_placement(e, losing, nl, unit_type);
                         if (dp.cell >= 0) {
                             for (int idx = 0; idx < 3; ++idx)
                                 candidates_[triple_cells[idx]] &= keep;
@@ -541,9 +535,9 @@ bool DifficultyRater::apply_direct_hidden_triples() {
     };
 
     for (int u = 0; u < 9; ++u) {
-        if (check_unit(row_cells_[u])) return true;
-        if (check_unit(col_cells_[u])) return true;
-        if (check_unit(box_cells_[u])) return true;
+        if (check_unit(row_cells_[u], kUnitRow)) return true;
+        if (check_unit(col_cells_[u], kUnitCol)) return true;
+        if (check_unit(box_cells_[u], kUnitBox)) return true;
     }
     return false;
 }
