@@ -13,8 +13,9 @@ Pro Rätsel werden drei Maße berechnet:
 - **SER** — Wert der schwierigsten benötigten Technik (1.0–4.0). Rätsel, die
   über das implementierte Präfix hinausgehen, werden in einem Sammelwert
   zusammengefasst (im Plot bei 5.0), das ist kein echter SE-Wert.
-- **Abhängigkeit** (nach Pelánek) — `1 / mittlere Anzahl gleichzeitig lösbarer
-  Zellen pro Schritt`.
+- **Abhängigkeit** (eigene Variante nach Peláneks Idee) — `1 / mittlere Anzahl
+  gleichzeitig lösbarer Zellen pro Runde`, Runden ohne lösbare Zelle
+  ausgeschlossen.
 - **Engpass-Anzahl** — Anzahl der Schritte mit genau einer lösbaren Zelle.
 
 ## Aufbau
@@ -66,18 +67,31 @@ Benötigt `matplotlib`, `numpy` und `pandas`.
 ## Ergebnis (Kurzfassung)
 
 Von den 49.158 17-Hinweis-Rätseln werden **41.666 (84,8 %)** mit Techniken bis
-SER 4.0 eingeordnet. **62,5 %** aller Rätsel (73,7 % der eingeordneten) kommen
-mit Singles und direkten Techniken bis SER 2.0 aus — eine minimale Hinweiszahl
-bedeutet also nicht automatisch hohe Schwierigkeit. Die Engpass-Anzahl steigt
-deutlich mit dem SER (r = 0,59 über die eingeordneten Rätsel), die Abhängigkeit
-nur schwach (r = 0,32). Über alle Rätsel inklusive des Sammelwerts 5.0 ergibt
-sich r = 0,56; dieser Wert wird vom Sammelwert getragen und ist kein echter
-SE-Zusammenhang.
+SER 4.0 eingeordnet. **35,1 %** aller Rätsel brauchen nur Full House und Hidden
+Singles (SER ≤ 1.5), **61,7 %** kommen ohne Eliminationstechnik aus
+(SER ≤ 2.5) — eine minimale Hinweiszahl bedeutet also nicht automatisch hohe
+Schwierigkeit. Die Engpass-Anzahl steigt deutlich mit dem SER (r = 0,61 über
+die eingeordneten Rätsel), die Abhängigkeit nur schwach (r = 0,35). Über alle
+Rätsel inklusive des Sammelwerts 5.0 ergibt sich r = 0,56; dieser Wert wird vom
+Sammelwert getragen und ist kein echter SE-Zusammenhang.
 
-Die Direct-Techniken (Direct Pointing/Claiming/Hidden Pair/Hidden Triple)
-zählen wie in SE v1.2.1 nur, wenn die Elimination einen Hidden Single erzeugt:
-bei Pointing in einem anderen Block entlang der Linie, bei Claiming in einer
-parallelen Linie durch den Block, bei Hidden Sets in derselben Einheit.
+X-Wing und Swordfish sind nur in 37 bzw. 3 Rätseln die schwierigste Technik,
+werden aber in 321 bzw. 168 Rätseln verwendet.
+
+## Abweichungen und Annahmen
+
+- Die Technikhierarchie und die Reihenfolge folgen Sudoku Explainer 1.2.1.
+  Direct-Techniken (Direct Pointing/Claiming/Hidden Pair/Hidden Triple) zählen
+  wie in SE nur, wenn die Elimination einen Hidden Single erzeugt: bei Pointing
+  in einem anderen Block entlang der Linie, bei Claiming in einer parallelen
+  Linie durch den Block, bei Hidden Sets in derselben Einheit. Gesetzt wird nur
+  dieser Hidden Single; weitere Streichungen werden wie in SE nicht übernommen
+  (SE-FAQ, „Direct Pointing“ vs. „Pointing“).
+- Die **Abhängigkeit** ist eine eigene Variante nach Peláneks Idee: gezählt
+  wird pro Runde der Bewertungsschleife; Runden ohne direkt lösbare Zelle
+  (reine Eliminationsrunden) gehen nicht in den Mittelwert ein. Bei ungelösten
+  Rätseln beziehen sich Abhängigkeit und Engpässe nur auf den Verlauf bis zum
+  Abbruch. Der letzte Schritt eines gelösten Rätsels ist immer ein Engpass.
 
 > Hinweis: Die Werte stammen aus dieser eigenen C++-Implementierung des
 > SE-Präfixes bis 4.0 und sind nicht puzzleweise gegen das originale

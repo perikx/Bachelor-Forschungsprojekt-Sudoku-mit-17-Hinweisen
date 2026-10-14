@@ -297,7 +297,6 @@ bool DifficultyRater::apply_direct_pointing() {
                 if (ne > 0) {
                     auto dp = find_direct_placement(d, elim, ne, kUnitBox);
                     if (dp.cell >= 0) {
-                        for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
                         return true;
                     }
@@ -312,7 +311,6 @@ bool DifficultyRater::apply_direct_pointing() {
                 if (ne > 0) {
                     auto dp = find_direct_placement(d, elim, ne, kUnitBox);
                     if (dp.cell >= 0) {
-                        for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
                         return true;
                     }
@@ -346,7 +344,6 @@ bool DifficultyRater::apply_direct_claiming() {
                 if (ne > 0) {
                     auto dp = find_direct_placement(d, elim, ne, kUnitRow);
                     if (dp.cell >= 0) {
-                        for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
                         return true;
                     }
@@ -371,7 +368,6 @@ bool DifficultyRater::apply_direct_claiming() {
                 if (ne > 0) {
                     auto dp = find_direct_placement(d, elim, ne, kUnitCol);
                     if (dp.cell >= 0) {
-                        for (int j = 0; j < ne; ++j) eliminate(elim[j], d);
                         place_digit(dp.cell, dp.digit);
                         return true;
                     }
@@ -421,8 +417,6 @@ bool DifficultyRater::apply_direct_hidden_pairs() {
 
                     auto dp = find_direct_placement(e, losing, nl, unit_type);
                     if (dp.cell >= 0) {
-                        candidates_[cells1[0]] &= keep;
-                        candidates_[cells1[1]] &= keep;
                         place_digit(dp.cell, dp.digit);
                         return true;
                     }
@@ -522,8 +516,6 @@ bool DifficultyRater::apply_direct_hidden_triples() {
 
                         auto dp = find_direct_placement(e, losing, nl, unit_type);
                         if (dp.cell >= 0) {
-                            for (int idx = 0; idx < 3; ++idx)
-                                candidates_[triple_cells[idx]] &= keep;
                             place_digit(dp.cell, dp.digit);
                             return true;
                         }

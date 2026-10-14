@@ -124,7 +124,9 @@ private:
     // Check if eliminating digit elim_d from given cells would create a
     // hidden single in one of the unit types in `units` (see kUnit*).
     // Like SE v1.2.1, direct techniques only count if they lead to a hidden
-    // single; naked singles are rated separately (2.3). Does NOT modify state.
+    // single; naked singles are rated separately (2.3). Does NOT modify state:
+    // as in SE, a direct technique only places the hidden single and keeps no
+    // other eliminations (see SE FAQ, "Direct Pointing" vs. "Pointing").
     static constexpr int kUnitRow = 1, kUnitCol = 2, kUnitBox = 4;
     DirectPlacement find_direct_placement(int elim_d, const int* cells, int n, int units);
 
